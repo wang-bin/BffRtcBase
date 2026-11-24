@@ -17,11 +17,11 @@ public:
     virtual void onAnswer(const std::string& sdp) {}
     virtual void onCandidate(const IceCandidate& candidate) {}
 
-    // AddTrack: batch then per-track (same order as receiveAddTrackSignalWithSignalResponse).
-    virtual void onAddTrack(const Rtc__AddTrack* addTrack) {}
+    // 先回调整批 AddedTrack，再逐条 onAddStream。
+    virtual void onAddTrack(const Rtc__AddedTrack* addTrack) {}
     virtual void onAddStream(const Rtc__TrackInfo* track) {}
 
-    virtual void onRemoveTracks(const Rtc__RemoveTrack* removeTrack) {}
+    virtual void onRemoveTracks(const Rtc__RemovedTrack* removeTrack) {}
 
     virtual void onJoined(const Rtc__Joined* joined, bool autoMediaJoin) {}
     virtual void onConfig(const Rtc__RtcConfig* config) {}
@@ -29,7 +29,7 @@ public:
 
     virtual void onChangedAddress(const std::string& addr) {}
     virtual void onChangedPeerState(Rtc__ConnState peerState) {}
-    virtual void onLeaved(const Rtc__Leaved* leaved) {}
+    virtual void onLeaved(const Rtc__Left* leaved) {}
     virtual void onNegotiation(bool iceRestart) {}
 
     virtual void onLog(const std::string& message, RtcLogLevel level, const std::string& component) {}

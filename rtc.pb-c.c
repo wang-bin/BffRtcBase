@@ -379,49 +379,49 @@ void   rtc__subscribe__free_unpacked
   assert(message->base.descriptor == &rtc__subscribe__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-void   rtc__add_track__init
-                     (Rtc__AddTrack         *message)
+void   rtc__added_track__init
+                     (Rtc__AddedTrack         *message)
 {
-  static const Rtc__AddTrack init_value = RTC__ADD_TRACK__INIT;
+  static const Rtc__AddedTrack init_value = RTC__ADDED_TRACK__INIT;
   *message = init_value;
 }
-size_t rtc__add_track__get_packed_size
-                     (const Rtc__AddTrack *message)
+size_t rtc__added_track__get_packed_size
+                     (const Rtc__AddedTrack *message)
 {
-  assert(message->base.descriptor == &rtc__add_track__descriptor);
+  assert(message->base.descriptor == &rtc__added_track__descriptor);
   return protobuf_c_message_get_packed_size ((const ProtobufCMessage*)(message));
 }
-size_t rtc__add_track__pack
-                     (const Rtc__AddTrack *message,
+size_t rtc__added_track__pack
+                     (const Rtc__AddedTrack *message,
                       uint8_t       *out)
 {
-  assert(message->base.descriptor == &rtc__add_track__descriptor);
+  assert(message->base.descriptor == &rtc__added_track__descriptor);
   return protobuf_c_message_pack ((const ProtobufCMessage*)message, out);
 }
-size_t rtc__add_track__pack_to_buffer
-                     (const Rtc__AddTrack *message,
+size_t rtc__added_track__pack_to_buffer
+                     (const Rtc__AddedTrack *message,
                       ProtobufCBuffer *buffer)
 {
-  assert(message->base.descriptor == &rtc__add_track__descriptor);
+  assert(message->base.descriptor == &rtc__added_track__descriptor);
   return protobuf_c_message_pack_to_buffer ((const ProtobufCMessage*)message, buffer);
 }
-Rtc__AddTrack *
-       rtc__add_track__unpack
+Rtc__AddedTrack *
+       rtc__added_track__unpack
                      (ProtobufCAllocator  *allocator,
                       size_t               len,
                       const uint8_t       *data)
 {
-  return (Rtc__AddTrack *)
-     protobuf_c_message_unpack (&rtc__add_track__descriptor,
+  return (Rtc__AddedTrack *)
+     protobuf_c_message_unpack (&rtc__added_track__descriptor,
                                 allocator, len, data);
 }
-void   rtc__add_track__free_unpacked
-                     (Rtc__AddTrack *message,
+void   rtc__added_track__free_unpacked
+                     (Rtc__AddedTrack *message,
                       ProtobufCAllocator *allocator)
 {
   if(!message)
     return;
-  assert(message->base.descriptor == &rtc__add_track__descriptor);
+  assert(message->base.descriptor == &rtc__added_track__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
 void   rtc__track_info__init
@@ -469,49 +469,49 @@ void   rtc__track_info__free_unpacked
   assert(message->base.descriptor == &rtc__track_info__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-void   rtc__remove_track__init
-                     (Rtc__RemoveTrack         *message)
+void   rtc__removed_track__init
+                     (Rtc__RemovedTrack         *message)
 {
-  static const Rtc__RemoveTrack init_value = RTC__REMOVE_TRACK__INIT;
+  static const Rtc__RemovedTrack init_value = RTC__REMOVED_TRACK__INIT;
   *message = init_value;
 }
-size_t rtc__remove_track__get_packed_size
-                     (const Rtc__RemoveTrack *message)
+size_t rtc__removed_track__get_packed_size
+                     (const Rtc__RemovedTrack *message)
 {
-  assert(message->base.descriptor == &rtc__remove_track__descriptor);
+  assert(message->base.descriptor == &rtc__removed_track__descriptor);
   return protobuf_c_message_get_packed_size ((const ProtobufCMessage*)(message));
 }
-size_t rtc__remove_track__pack
-                     (const Rtc__RemoveTrack *message,
+size_t rtc__removed_track__pack
+                     (const Rtc__RemovedTrack *message,
                       uint8_t       *out)
 {
-  assert(message->base.descriptor == &rtc__remove_track__descriptor);
+  assert(message->base.descriptor == &rtc__removed_track__descriptor);
   return protobuf_c_message_pack ((const ProtobufCMessage*)message, out);
 }
-size_t rtc__remove_track__pack_to_buffer
-                     (const Rtc__RemoveTrack *message,
+size_t rtc__removed_track__pack_to_buffer
+                     (const Rtc__RemovedTrack *message,
                       ProtobufCBuffer *buffer)
 {
-  assert(message->base.descriptor == &rtc__remove_track__descriptor);
+  assert(message->base.descriptor == &rtc__removed_track__descriptor);
   return protobuf_c_message_pack_to_buffer ((const ProtobufCMessage*)message, buffer);
 }
-Rtc__RemoveTrack *
-       rtc__remove_track__unpack
+Rtc__RemovedTrack *
+       rtc__removed_track__unpack
                      (ProtobufCAllocator  *allocator,
                       size_t               len,
                       const uint8_t       *data)
 {
-  return (Rtc__RemoveTrack *)
-     protobuf_c_message_unpack (&rtc__remove_track__descriptor,
+  return (Rtc__RemovedTrack *)
+     protobuf_c_message_unpack (&rtc__removed_track__descriptor,
                                 allocator, len, data);
 }
-void   rtc__remove_track__free_unpacked
-                     (Rtc__RemoveTrack *message,
+void   rtc__removed_track__free_unpacked
+                     (Rtc__RemovedTrack *message,
                       ProtobufCAllocator *allocator)
 {
   if(!message)
     return;
-  assert(message->base.descriptor == &rtc__remove_track__descriptor);
+  assert(message->base.descriptor == &rtc__removed_track__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
 void   rtc__state__init
@@ -739,49 +739,49 @@ void   rtc__joined__free_unpacked
   assert(message->base.descriptor == &rtc__joined__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-void   rtc__leaved__init
-                     (Rtc__Leaved         *message)
+void   rtc__left__init
+                     (Rtc__Left         *message)
 {
-  static const Rtc__Leaved init_value = RTC__LEAVED__INIT;
+  static const Rtc__Left init_value = RTC__LEFT__INIT;
   *message = init_value;
 }
-size_t rtc__leaved__get_packed_size
-                     (const Rtc__Leaved *message)
+size_t rtc__left__get_packed_size
+                     (const Rtc__Left *message)
 {
-  assert(message->base.descriptor == &rtc__leaved__descriptor);
+  assert(message->base.descriptor == &rtc__left__descriptor);
   return protobuf_c_message_get_packed_size ((const ProtobufCMessage*)(message));
 }
-size_t rtc__leaved__pack
-                     (const Rtc__Leaved *message,
+size_t rtc__left__pack
+                     (const Rtc__Left *message,
                       uint8_t       *out)
 {
-  assert(message->base.descriptor == &rtc__leaved__descriptor);
+  assert(message->base.descriptor == &rtc__left__descriptor);
   return protobuf_c_message_pack ((const ProtobufCMessage*)message, out);
 }
-size_t rtc__leaved__pack_to_buffer
-                     (const Rtc__Leaved *message,
+size_t rtc__left__pack_to_buffer
+                     (const Rtc__Left *message,
                       ProtobufCBuffer *buffer)
 {
-  assert(message->base.descriptor == &rtc__leaved__descriptor);
+  assert(message->base.descriptor == &rtc__left__descriptor);
   return protobuf_c_message_pack_to_buffer ((const ProtobufCMessage*)message, buffer);
 }
-Rtc__Leaved *
-       rtc__leaved__unpack
+Rtc__Left *
+       rtc__left__unpack
                      (ProtobufCAllocator  *allocator,
                       size_t               len,
                       const uint8_t       *data)
 {
-  return (Rtc__Leaved *)
-     protobuf_c_message_unpack (&rtc__leaved__descriptor,
+  return (Rtc__Left *)
+     protobuf_c_message_unpack (&rtc__left__descriptor,
                                 allocator, len, data);
 }
-void   rtc__leaved__free_unpacked
-                     (Rtc__Leaved *message,
+void   rtc__left__free_unpacked
+                     (Rtc__Left *message,
                       ProtobufCAllocator *allocator)
 {
   if(!message)
     return;
-  assert(message->base.descriptor == &rtc__leaved__descriptor);
+  assert(message->base.descriptor == &rtc__left__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
 void   rtc__leave__init
@@ -1099,55 +1099,55 @@ void   rtc__broadcast__free_unpacked
   assert(message->base.descriptor == &rtc__broadcast__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
-void   rtc__mute__media__init
-                     (Rtc__Mute__Media         *message)
+void   rtc__muted__media__init
+                     (Rtc__Muted__Media         *message)
 {
-  static const Rtc__Mute__Media init_value = RTC__MUTE__MEDIA__INIT;
+  static const Rtc__Muted__Media init_value = RTC__MUTED__MEDIA__INIT;
   *message = init_value;
 }
-void   rtc__mute__init
-                     (Rtc__Mute         *message)
+void   rtc__muted__init
+                     (Rtc__Muted         *message)
 {
-  static const Rtc__Mute init_value = RTC__MUTE__INIT;
+  static const Rtc__Muted init_value = RTC__MUTED__INIT;
   *message = init_value;
 }
-size_t rtc__mute__get_packed_size
-                     (const Rtc__Mute *message)
+size_t rtc__muted__get_packed_size
+                     (const Rtc__Muted *message)
 {
-  assert(message->base.descriptor == &rtc__mute__descriptor);
+  assert(message->base.descriptor == &rtc__muted__descriptor);
   return protobuf_c_message_get_packed_size ((const ProtobufCMessage*)(message));
 }
-size_t rtc__mute__pack
-                     (const Rtc__Mute *message,
+size_t rtc__muted__pack
+                     (const Rtc__Muted *message,
                       uint8_t       *out)
 {
-  assert(message->base.descriptor == &rtc__mute__descriptor);
+  assert(message->base.descriptor == &rtc__muted__descriptor);
   return protobuf_c_message_pack ((const ProtobufCMessage*)message, out);
 }
-size_t rtc__mute__pack_to_buffer
-                     (const Rtc__Mute *message,
+size_t rtc__muted__pack_to_buffer
+                     (const Rtc__Muted *message,
                       ProtobufCBuffer *buffer)
 {
-  assert(message->base.descriptor == &rtc__mute__descriptor);
+  assert(message->base.descriptor == &rtc__muted__descriptor);
   return protobuf_c_message_pack_to_buffer ((const ProtobufCMessage*)message, buffer);
 }
-Rtc__Mute *
-       rtc__mute__unpack
+Rtc__Muted *
+       rtc__muted__unpack
                      (ProtobufCAllocator  *allocator,
                       size_t               len,
                       const uint8_t       *data)
 {
-  return (Rtc__Mute *)
-     protobuf_c_message_unpack (&rtc__mute__descriptor,
+  return (Rtc__Muted *)
+     protobuf_c_message_unpack (&rtc__muted__descriptor,
                                 allocator, len, data);
 }
-void   rtc__mute__free_unpacked
-                     (Rtc__Mute *message,
+void   rtc__muted__free_unpacked
+                     (Rtc__Muted *message,
                       ProtobufCAllocator *allocator)
 {
   if(!message)
     return;
-  assert(message->base.descriptor == &rtc__mute__descriptor);
+  assert(message->base.descriptor == &rtc__muted__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
 void   rtc__peer_info__init
@@ -1705,13 +1705,13 @@ static const ProtobufCFieldDescriptor rtc__signal_request__field_descriptors[23]
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
   {
-    "mute",
+    "muted",
     17,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_MESSAGE,
     offsetof(Rtc__SignalRequest, message_case),
-    offsetof(Rtc__SignalRequest, mute),
-    &rtc__mute__descriptor,
+    offsetof(Rtc__SignalRequest, muted),
+    &rtc__muted__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
@@ -1799,7 +1799,7 @@ static const unsigned rtc__signal_request__field_indices_by_name[] = {
   0,   /* field[0] = id */
   1,   /* field[1] = join */
   7,   /* field[7] = leave */
-  16,   /* field[16] = mute */
+  16,   /* field[16] = muted */
   4,   /* field[4] = negotiate */
   15,   /* field[15] = node_rtts */
   12,   /* field[12] = offer */
@@ -1873,25 +1873,25 @@ static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[25
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
   {
-    "add_track",
+    "added_track",
     4,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_MESSAGE,
     offsetof(Rtc__SignalResponse, message_case),
-    offsetof(Rtc__SignalResponse, add_track),
-    &rtc__add_track__descriptor,
+    offsetof(Rtc__SignalResponse, added_track),
+    &rtc__added_track__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
   {
-    "remove_track",
+    "removed_track",
     5,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_MESSAGE,
     offsetof(Rtc__SignalResponse, message_case),
-    offsetof(Rtc__SignalResponse, remove_track),
-    &rtc__remove_track__descriptor,
+    offsetof(Rtc__SignalResponse, removed_track),
+    &rtc__removed_track__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
@@ -1909,13 +1909,13 @@ static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[25
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
   {
-    "leaved",
+    "left",
     7,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_MESSAGE,
     offsetof(Rtc__SignalResponse, message_case),
-    offsetof(Rtc__SignalResponse, leaved),
-    &rtc__leaved__descriptor,
+    offsetof(Rtc__SignalResponse, left),
+    &rtc__left__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
@@ -2138,7 +2138,7 @@ static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[25
   },
 };
 static const unsigned rtc__signal_response__field_indices_by_name[] = {
-  3,   /* field[3] = add_track */
+  3,   /* field[3] = added_track */
   8,   /* field[8] = addr */
   14,   /* field[14] = answer */
   13,   /* field[13] = broadcast */
@@ -2150,12 +2150,12 @@ static const unsigned rtc__signal_response__field_indices_by_name[] = {
   24,   /* field[24] = from */
   0,   /* field[0] = id */
   5,   /* field[5] = joined */
-  6,   /* field[6] = leaved */
+  6,   /* field[6] = left */
   15,   /* field[15] = negotiate */
   18,   /* field[18] = node_list */
   1,   /* field[1] = offer */
   9,   /* field[9] = pong */
-  4,   /* field[4] = remove_track */
+  4,   /* field[4] = removed_track */
   11,   /* field[11] = response */
   7,   /* field[7] = state */
   19,   /* field[19] = states */
@@ -2618,42 +2618,42 @@ const ProtobufCMessageDescriptor rtc__subscribe__descriptor =
   (ProtobufCMessageInit) rtc__subscribe__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
-static const ProtobufCFieldDescriptor rtc__add_track__field_descriptors[1] =
+static const ProtobufCFieldDescriptor rtc__added_track__field_descriptors[1] =
 {
   {
     "tracks",
     1,
     PROTOBUF_C_LABEL_REPEATED,
     PROTOBUF_C_TYPE_MESSAGE,
-    offsetof(Rtc__AddTrack, n_tracks),
-    offsetof(Rtc__AddTrack, tracks),
+    offsetof(Rtc__AddedTrack, n_tracks),
+    offsetof(Rtc__AddedTrack, tracks),
     &rtc__track_info__descriptor,
     NULL,
     0,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
 };
-static const unsigned rtc__add_track__field_indices_by_name[] = {
+static const unsigned rtc__added_track__field_indices_by_name[] = {
   0,   /* field[0] = tracks */
 };
-static const ProtobufCIntRange rtc__add_track__number_ranges[1 + 1] =
+static const ProtobufCIntRange rtc__added_track__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 1 }
 };
-const ProtobufCMessageDescriptor rtc__add_track__descriptor =
+const ProtobufCMessageDescriptor rtc__added_track__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
-  "rtc.AddTrack",
-  "AddTrack",
-  "Rtc__AddTrack",
+  "rtc.AddedTrack",
+  "AddedTrack",
+  "Rtc__AddedTrack",
   "rtc",
-  sizeof(Rtc__AddTrack),
+  sizeof(Rtc__AddedTrack),
   1,
-  rtc__add_track__field_descriptors,
-  rtc__add_track__field_indices_by_name,
-  1,  rtc__add_track__number_ranges,
-  (ProtobufCMessageInit) rtc__add_track__init,
+  rtc__added_track__field_descriptors,
+  rtc__added_track__field_indices_by_name,
+  1,  rtc__added_track__number_ranges,
+  (ProtobufCMessageInit) rtc__added_track__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
 static const ProtobufCFieldDescriptor rtc__track_info__field_descriptors[6] =
@@ -2759,42 +2759,42 @@ const ProtobufCMessageDescriptor rtc__track_info__descriptor =
   (ProtobufCMessageInit) rtc__track_info__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
-static const ProtobufCFieldDescriptor rtc__remove_track__field_descriptors[1] =
+static const ProtobufCFieldDescriptor rtc__removed_track__field_descriptors[1] =
 {
   {
     "tracks",
     1,
     PROTOBUF_C_LABEL_REPEATED,
     PROTOBUF_C_TYPE_STRING,
-    offsetof(Rtc__RemoveTrack, n_tracks),
-    offsetof(Rtc__RemoveTrack, tracks),
+    offsetof(Rtc__RemovedTrack, n_tracks),
+    offsetof(Rtc__RemovedTrack, tracks),
     NULL,
     &protobuf_c_empty_string,
     0,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
 };
-static const unsigned rtc__remove_track__field_indices_by_name[] = {
+static const unsigned rtc__removed_track__field_indices_by_name[] = {
   0,   /* field[0] = tracks */
 };
-static const ProtobufCIntRange rtc__remove_track__number_ranges[1 + 1] =
+static const ProtobufCIntRange rtc__removed_track__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 1 }
 };
-const ProtobufCMessageDescriptor rtc__remove_track__descriptor =
+const ProtobufCMessageDescriptor rtc__removed_track__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
-  "rtc.RemoveTrack",
-  "RemoveTrack",
-  "Rtc__RemoveTrack",
+  "rtc.RemovedTrack",
+  "RemovedTrack",
+  "Rtc__RemovedTrack",
   "rtc",
-  sizeof(Rtc__RemoveTrack),
+  sizeof(Rtc__RemovedTrack),
   1,
-  rtc__remove_track__field_descriptors,
-  rtc__remove_track__field_indices_by_name,
-  1,  rtc__remove_track__number_ranges,
-  (ProtobufCMessageInit) rtc__remove_track__init,
+  rtc__removed_track__field_descriptors,
+  rtc__removed_track__field_indices_by_name,
+  1,  rtc__removed_track__number_ranges,
+  (ProtobufCMessageInit) rtc__removed_track__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
 static const ProtobufCFieldDescriptor rtc__state__field_descriptors[2] =
@@ -3182,7 +3182,7 @@ const ProtobufCMessageDescriptor rtc__joined__descriptor =
   (ProtobufCMessageInit) rtc__joined__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
-static const ProtobufCFieldDescriptor rtc__leaved__field_descriptors[2] =
+static const ProtobufCFieldDescriptor rtc__left__field_descriptors[2] =
 {
   {
     "peer_id",
@@ -3190,7 +3190,7 @@ static const ProtobufCFieldDescriptor rtc__leaved__field_descriptors[2] =
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_STRING,
     0,   /* quantifier_offset */
-    offsetof(Rtc__Leaved, peer_id),
+    offsetof(Rtc__Left, peer_id),
     NULL,
     &protobuf_c_empty_string,
     0,             /* flags */
@@ -3202,35 +3202,35 @@ static const ProtobufCFieldDescriptor rtc__leaved__field_descriptors[2] =
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_ENUM,
     0,   /* quantifier_offset */
-    offsetof(Rtc__Leaved, reason),
+    offsetof(Rtc__Left, reason),
     &rtc__close_reason__descriptor,
     NULL,
     0,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
 };
-static const unsigned rtc__leaved__field_indices_by_name[] = {
+static const unsigned rtc__left__field_indices_by_name[] = {
   0,   /* field[0] = peer_id */
   1,   /* field[1] = reason */
 };
-static const ProtobufCIntRange rtc__leaved__number_ranges[1 + 1] =
+static const ProtobufCIntRange rtc__left__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 2 }
 };
-const ProtobufCMessageDescriptor rtc__leaved__descriptor =
+const ProtobufCMessageDescriptor rtc__left__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
-  "rtc.Leaved",
-  "Leaved",
-  "Rtc__Leaved",
+  "rtc.Left",
+  "Left",
+  "Rtc__Left",
   "rtc",
-  sizeof(Rtc__Leaved),
+  sizeof(Rtc__Left),
   2,
-  rtc__leaved__field_descriptors,
-  rtc__leaved__field_indices_by_name,
-  1,  rtc__leaved__number_ranges,
-  (ProtobufCMessageInit) rtc__leaved__init,
+  rtc__left__field_descriptors,
+  rtc__left__field_indices_by_name,
+  1,  rtc__left__number_ranges,
+  (ProtobufCMessageInit) rtc__left__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
 static const ProtobufCFieldDescriptor rtc__leave__field_descriptors[1] =
@@ -3539,13 +3539,13 @@ static const ProtobufCFieldDescriptor rtc__broadcast__field_descriptors[5] =
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
   {
-    "mute",
+    "muted",
     4,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_MESSAGE,
     offsetof(Rtc__Broadcast, message_case),
-    offsetof(Rtc__Broadcast, mute),
-    &rtc__mute__descriptor,
+    offsetof(Rtc__Broadcast, muted),
+    &rtc__muted__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
@@ -3568,7 +3568,7 @@ static const unsigned rtc__broadcast__field_indices_by_name[] = {
   4,   /* field[4] = exclude */
   0,   /* field[0] = from */
   1,   /* field[1] = include */
-  3,   /* field[3] = mute */
+  3,   /* field[3] = muted */
 };
 static const ProtobufCIntRange rtc__broadcast__number_ranges[1 + 1] =
 {
@@ -3590,15 +3590,15 @@ const ProtobufCMessageDescriptor rtc__broadcast__descriptor =
   (ProtobufCMessageInit) rtc__broadcast__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
-static const ProtobufCFieldDescriptor rtc__mute__media__field_descriptors[2] =
+static const ProtobufCFieldDescriptor rtc__muted__media__field_descriptors[2] =
 {
   {
-    "mute",
+    "muted",
     1,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_BOOL,
     0,   /* quantifier_offset */
-    offsetof(Rtc__Mute__Media, mute),
+    offsetof(Rtc__Muted__Media, muted),
     NULL,
     NULL,
     0,             /* flags */
@@ -3610,38 +3610,38 @@ static const ProtobufCFieldDescriptor rtc__mute__media__field_descriptors[2] =
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_UINT32,
     0,   /* quantifier_offset */
-    offsetof(Rtc__Mute__Media, timestamp),
+    offsetof(Rtc__Muted__Media, timestamp),
     NULL,
     NULL,
     0,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
 };
-static const unsigned rtc__mute__media__field_indices_by_name[] = {
-  0,   /* field[0] = mute */
+static const unsigned rtc__muted__media__field_indices_by_name[] = {
+  0,   /* field[0] = muted */
   1,   /* field[1] = timestamp */
 };
-static const ProtobufCIntRange rtc__mute__media__number_ranges[1 + 1] =
+static const ProtobufCIntRange rtc__muted__media__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 2 }
 };
-const ProtobufCMessageDescriptor rtc__mute__media__descriptor =
+const ProtobufCMessageDescriptor rtc__muted__media__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
-  "rtc.Mute.Media",
+  "rtc.Muted.Media",
   "Media",
-  "Rtc__Mute__Media",
+  "Rtc__Muted__Media",
   "rtc",
-  sizeof(Rtc__Mute__Media),
+  sizeof(Rtc__Muted__Media),
   2,
-  rtc__mute__media__field_descriptors,
-  rtc__mute__media__field_indices_by_name,
-  1,  rtc__mute__media__number_ranges,
-  (ProtobufCMessageInit) rtc__mute__media__init,
+  rtc__muted__media__field_descriptors,
+  rtc__muted__media__field_indices_by_name,
+  1,  rtc__muted__media__number_ranges,
+  (ProtobufCMessageInit) rtc__muted__media__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
-static const ProtobufCFieldDescriptor rtc__mute__field_descriptors[2] =
+static const ProtobufCFieldDescriptor rtc__muted__field_descriptors[2] =
 {
   {
     "audio",
@@ -3649,8 +3649,8 @@ static const ProtobufCFieldDescriptor rtc__mute__field_descriptors[2] =
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_MESSAGE,
     0,   /* quantifier_offset */
-    offsetof(Rtc__Mute, audio),
-    &rtc__mute__media__descriptor,
+    offsetof(Rtc__Muted, audio),
+    &rtc__muted__media__descriptor,
     NULL,
     0,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
@@ -3661,35 +3661,35 @@ static const ProtobufCFieldDescriptor rtc__mute__field_descriptors[2] =
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_MESSAGE,
     0,   /* quantifier_offset */
-    offsetof(Rtc__Mute, video),
-    &rtc__mute__media__descriptor,
+    offsetof(Rtc__Muted, video),
+    &rtc__muted__media__descriptor,
     NULL,
     0,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
 };
-static const unsigned rtc__mute__field_indices_by_name[] = {
+static const unsigned rtc__muted__field_indices_by_name[] = {
   0,   /* field[0] = audio */
   1,   /* field[1] = video */
 };
-static const ProtobufCIntRange rtc__mute__number_ranges[1 + 1] =
+static const ProtobufCIntRange rtc__muted__number_ranges[1 + 1] =
 {
   { 1, 0 },
   { 0, 2 }
 };
-const ProtobufCMessageDescriptor rtc__mute__descriptor =
+const ProtobufCMessageDescriptor rtc__muted__descriptor =
 {
   PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
-  "rtc.Mute",
-  "Mute",
-  "Rtc__Mute",
+  "rtc.Muted",
+  "Muted",
+  "Rtc__Muted",
   "rtc",
-  sizeof(Rtc__Mute),
+  sizeof(Rtc__Muted),
   2,
-  rtc__mute__field_descriptors,
-  rtc__mute__field_indices_by_name,
-  1,  rtc__mute__number_ranges,
-  (ProtobufCMessageInit) rtc__mute__init,
+  rtc__muted__field_descriptors,
+  rtc__muted__field_indices_by_name,
+  1,  rtc__muted__number_ranges,
+  (ProtobufCMessageInit) rtc__muted__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
 static const ProtobufCFieldDescriptor rtc__peer_info__field_descriptors[15] =
@@ -3779,13 +3779,13 @@ static const ProtobufCFieldDescriptor rtc__peer_info__field_descriptors[15] =
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
   {
-    "mute",
+    "muted",
     8,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_MESSAGE,
     0,   /* quantifier_offset */
-    offsetof(Rtc__PeerInfo, mute),
-    &rtc__mute__descriptor,
+    offsetof(Rtc__PeerInfo, muted),
+    &rtc__muted__descriptor,
     NULL,
     0,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
@@ -3883,7 +3883,7 @@ static const unsigned rtc__peer_info__field_indices_by_name[] = {
   5,   /* field[5] = codecs */
   0,   /* field[0] = id */
   4,   /* field[4] = media_node */
-  7,   /* field[7] = mute */
+  7,   /* field[7] = muted */
   6,   /* field[6] = node_rtts */
   12,   /* field[12] = os_type */
   13,   /* field[13] = os_version */
@@ -5096,24 +5096,24 @@ const ProtobufCEnumDescriptor rtc__conn_state__descriptor =
 };
 static const ProtobufCEnumValue rtc__close_reason__enum_values_by_number[6] =
 {
-  { "REASON_USER_LEAVE", "RTC__CLOSE_REASON__REASON_USER_LEAVE", 0 },
-  { "REASON_PEER_TIMEOUT", "RTC__CLOSE_REASON__REASON_PEER_TIMEOUT", 1 },
-  { "REASON_PEER_CLOSED", "RTC__CLOSE_REASON__REASON_PEER_CLOSED", 2 },
-  { "REASON_PEER_RECREAT", "RTC__CLOSE_REASON__REASON_PEER_RECREAT", 3 },
-  { "REASON_SIGNAL_CLOSED", "RTC__CLOSE_REASON__REASON_SIGNAL_CLOSED", 4 },
-  { "REASON_ROOM_CLOSED", "RTC__CLOSE_REASON__REASON_ROOM_CLOSED", 5 },
+  { "USER_LEAVE", "RTC__CLOSE_REASON__USER_LEAVE", 0 },
+  { "CONN_TIMEOUT", "RTC__CLOSE_REASON__CONN_TIMEOUT", 1 },
+  { "CONN_CLOSED", "RTC__CLOSE_REASON__CONN_CLOSED", 2 },
+  { "CONN_RECREAT", "RTC__CLOSE_REASON__CONN_RECREAT", 3 },
+  { "SIGNAL_CLOSED", "RTC__CLOSE_REASON__SIGNAL_CLOSED", 4 },
+  { "ROOM_CLOSED", "RTC__CLOSE_REASON__ROOM_CLOSED", 5 },
 };
 static const ProtobufCIntRange rtc__close_reason__value_ranges[] = {
 {0, 0},{0, 6}
 };
 static const ProtobufCEnumValueIndex rtc__close_reason__enum_values_by_name[6] =
 {
-  { "REASON_PEER_CLOSED", 2 },
-  { "REASON_PEER_RECREAT", 3 },
-  { "REASON_PEER_TIMEOUT", 1 },
-  { "REASON_ROOM_CLOSED", 5 },
-  { "REASON_SIGNAL_CLOSED", 4 },
-  { "REASON_USER_LEAVE", 0 },
+  { "CONN_CLOSED", 2 },
+  { "CONN_RECREAT", 3 },
+  { "CONN_TIMEOUT", 1 },
+  { "ROOM_CLOSED", 5 },
+  { "SIGNAL_CLOSED", 4 },
+  { "USER_LEAVE", 0 },
 };
 const ProtobufCEnumDescriptor rtc__close_reason__descriptor =
 {
@@ -5198,7 +5198,7 @@ const ProtobufCEnumDescriptor rtc__os_type__descriptor =
 };
 static const ProtobufCEnumValue rtc__srtp_profile__enum_values_by_number[9] =
 {
-  { "UNKNOWN", "RTC__SRTP_PROFILE__UNKNOWN", 0 },
+  { "ENCRYPTION_UNKNOWN", "RTC__SRTP_PROFILE__ENCRYPTION_UNKNOWN", 0 },
   { "AES128_CM_HMAC_SHA1_80", "RTC__SRTP_PROFILE__AES128_CM_HMAC_SHA1_80", 1 },
   { "AES128_CM_HMAC_SHA1_32", "RTC__SRTP_PROFILE__AES128_CM_HMAC_SHA1_32", 2 },
   { "AES256_CM_HMAC_SHA1_80", "RTC__SRTP_PROFILE__AES256_CM_HMAC_SHA1_80", 3 },
@@ -5219,9 +5219,9 @@ static const ProtobufCEnumValueIndex rtc__srtp_profile__enum_values_by_name[9] =
   { "AES128_CM_HMAC_SHA1_80", 1 },
   { "AES256_CM_HMAC_SHA1_32", 4 },
   { "AES256_CM_HMAC_SHA1_80", 3 },
+  { "ENCRYPTION_UNKNOWN", 0 },
   { "NULL_HMAC_SHA1_32", 6 },
   { "NULL_HMAC_SHA1_80", 5 },
-  { "UNKNOWN", 0 },
 };
 const ProtobufCEnumDescriptor rtc__srtp_profile__descriptor =
 {
@@ -5430,7 +5430,7 @@ const ProtobufCEnumDescriptor rtc__data_type__descriptor =
   rtc__data_type__value_ranges,
   NULL,NULL,NULL,NULL   /* reserved[1234] */
 };
-static const ProtobufCEnumValue rtc__event_type__enum_values_by_number[47] =
+static const ProtobufCEnumValue rtc__event_type__enum_values_by_number[54] =
 {
   { "EVENT_UNKNOWN", "RTC__EVENT_TYPE__EVENT_UNKNOWN", 0 },
   { "EVENT_INIT", "RTC__EVENT_TYPE__EVENT_INIT", 1001 },
@@ -5445,92 +5445,106 @@ static const ProtobufCEnumValue rtc__event_type__enum_values_by_number[47] =
   { "EVENT_SIG_CONN_END", "RTC__EVENT_TYPE__EVENT_SIG_CONN_END", 2002 },
   { "EVENT_SIG_JOINED", "RTC__EVENT_TYPE__EVENT_SIG_JOINED", 2003 },
   { "EVENT_REMOTE_SIG_JOINED", "RTC__EVENT_TYPE__EVENT_REMOTE_SIG_JOINED", 2004 },
-  { "EVENT_NODELIST_RECV", "RTC__EVENT_TYPE__EVENT_NODELIST_RECV", 2005 },
-  { "EVENT_NODE_RTTS", "RTC__EVENT_TYPE__EVENT_NODE_RTTS", 2006 },
-  { "EVENT_REMOTE_NODE_RTTS", "RTC__EVENT_TYPE__EVENT_REMOTE_NODE_RTTS", 2007 },
-  { "EVENT_JOIN_MEDIA", "RTC__EVENT_TYPE__EVENT_JOIN_MEDIA", 3001 },
-  { "EVENT_JOINED_MEDIA", "RTC__EVENT_TYPE__EVENT_JOINED_MEDIA", 3002 },
-  { "EVENT_REMOTE_JOINED_MEDIA", "RTC__EVENT_TYPE__EVENT_REMOTE_JOINED_MEDIA", 3003 },
-  { "EVENT_SELECT_CHANNEL", "RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL", 3004 },
-  { "EVENT_SELECT_CHANNEL_RESP", "RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_RESP", 3005 },
-  { "EVENT_REMOTE_SELECT_CHANNEL", "RTC__EVENT_TYPE__EVENT_REMOTE_SELECT_CHANNEL", 3006 },
-  { "EVENT_SELECTED_CHANNEL", "RTC__EVENT_TYPE__EVENT_SELECTED_CHANNEL", 3007 },
-  { "EVENT_OFFER_RECV", "RTC__EVENT_TYPE__EVENT_OFFER_RECV", 4001 },
-  { "EVENT_ANSWER_SEND", "RTC__EVENT_TYPE__EVENT_ANSWER_SEND", 4002 },
-  { "EVENT_ANSWER_RESP", "RTC__EVENT_TYPE__EVENT_ANSWER_RESP", 4003 },
-  { "EVENT_NEGOTIATE_SEND", "RTC__EVENT_TYPE__EVENT_NEGOTIATE_SEND", 4004 },
-  { "EVENT_NEGOTIATE_RESP", "RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP", 4006 },
-  { "EVENT_MESH_OFFER_SEND", "RTC__EVENT_TYPE__EVENT_MESH_OFFER_SEND", 4007 },
-  { "EVENT_MESH_OFFER_RESP", "RTC__EVENT_TYPE__EVENT_MESH_OFFER_RESP", 4008 },
-  { "EVENT_MESH_ANSWER_SEND", "RTC__EVENT_TYPE__EVENT_MESH_ANSWER_SEND", 4009 },
-  { "EVENT_MESH_ANSWER_RESP", "RTC__EVENT_TYPE__EVENT_MESH_ANSWER_RESP", 4010 },
-  { "EVENT_MESH_ANSWER_RECV", "RTC__EVENT_TYPE__EVENT_MESH_ANSWER_RECV", 4011 },
-  { "EVENT_MESH_OFFER_RECV", "RTC__EVENT_TYPE__EVENT_MESH_OFFER_RECV", 4012 },
-  { "EVENT_MESH_NEGOTIATE_SEND", "RTC__EVENT_TYPE__EVENT_MESH_NEGOTIATE_SEND", 4013 },
-  { "EVENT_MESH_NEGOTIATE_RESP", "RTC__EVENT_TYPE__EVENT_MESH_NEGOTIATE_RESP", 4014 },
-  { "EVENT_PC_STATE", "RTC__EVENT_TYPE__EVENT_PC_STATE", 5001 },
-  { "EVENT_ICE_STATE", "RTC__EVENT_TYPE__EVENT_ICE_STATE", 5002 },
-  { "EVENT_DC_STATE", "RTC__EVENT_TYPE__EVENT_DC_STATE", 5003 },
-  { "EVENT_SELECTED_CANDIDATE", "RTC__EVENT_TYPE__EVENT_SELECTED_CANDIDATE", 5004 },
-  { "EVENT_FIRST_AUDIO_PACKET", "RTC__EVENT_TYPE__EVENT_FIRST_AUDIO_PACKET", 6001 },
-  { "EVENT_FIRST_VIDEO_PACKET", "RTC__EVENT_TYPE__EVENT_FIRST_VIDEO_PACKET", 6002 },
-  { "EVENT_REMOTE_MEDIA_READY", "RTC__EVENT_TYPE__EVENT_REMOTE_MEDIA_READY", 6003 },
+  { "EVENT_NODELIST_NOTIFY", "RTC__EVENT_TYPE__EVENT_NODELIST_NOTIFY", 2005 },
+  { "EVENT_NODE_RTTS_REQ", "RTC__EVENT_TYPE__EVENT_NODE_RTTS_REQ", 2006 },
+  { "EVENT_NODE_RTTS_RESP", "RTC__EVENT_TYPE__EVENT_NODE_RTTS_RESP", 2007 },
+  { "EVENT_REMOTE_NODE_RTTS", "RTC__EVENT_TYPE__EVENT_REMOTE_NODE_RTTS", 2008 },
+  { "EVENT_JOIN_REQ", "RTC__EVENT_TYPE__EVENT_JOIN_REQ", 2009 },
+  { "EVENT_JOIN_RESP", "RTC__EVENT_TYPE__EVENT_JOIN_RESP", 2010 },
+  { "EVENT_REMOTE_JOINED", "RTC__EVENT_TYPE__EVENT_REMOTE_JOINED", 2011 },
+  { "EVENT_SELECTED_NODE", "RTC__EVENT_TYPE__EVENT_SELECTED_NODE", 2012 },
+  { "EVENT_LEAVE_REQ", "RTC__EVENT_TYPE__EVENT_LEAVE_REQ", 2013 },
+  { "EVENT_LEAVE_RESP", "RTC__EVENT_TYPE__EVENT_LEAVE_RESP", 2014 },
+  { "EVENT_LEFT_NOTIFY", "RTC__EVENT_TYPE__EVENT_LEFT_NOTIFY", 2015 },
+  { "EVENT_OFFER_REQ", "RTC__EVENT_TYPE__EVENT_OFFER_REQ", 3001 },
+  { "EVENT_OFFER_RESP", "RTC__EVENT_TYPE__EVENT_OFFER_RESP", 3002 },
+  { "EVENT_OFFER_NOTIFY", "RTC__EVENT_TYPE__EVENT_OFFER_NOTIFY", 3003 },
+  { "EVENT_ANSWER_REQ", "RTC__EVENT_TYPE__EVENT_ANSWER_REQ", 3004 },
+  { "EVENT_ANSWER_RESP", "RTC__EVENT_TYPE__EVENT_ANSWER_RESP", 3005 },
+  { "EVENT_ANSWER_NOTIFY", "RTC__EVENT_TYPE__EVENT_ANSWER_NOTIFY", 3006 },
+  { "EVENT_NEGOTIATE_REQ", "RTC__EVENT_TYPE__EVENT_NEGOTIATE_REQ", 3007 },
+  { "EVENT_NEGOTIATE_RESP", "RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP", 3008 },
+  { "EVENT_NEGOTIATE_NOTIFY", "RTC__EVENT_TYPE__EVENT_NEGOTIATE_NOTIFY", 3009 },
+  { "EVENT_PC_STATE", "RTC__EVENT_TYPE__EVENT_PC_STATE", 4001 },
+  { "EVENT_ICE_STATE", "RTC__EVENT_TYPE__EVENT_ICE_STATE", 4002 },
+  { "EVENT_DC_STATE", "RTC__EVENT_TYPE__EVENT_DC_STATE", 4003 },
+  { "EVENT_SELECTED_CANDIDATE", "RTC__EVENT_TYPE__EVENT_SELECTED_CANDIDATE", 4004 },
+  { "EVENT_SELECT_CHANNEL_REQ", "RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_REQ", 4005 },
+  { "EVENT_SELECT_CHANNEL_RESP", "RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_RESP", 4006 },
+  { "EVENT_REMOTE_SELECT_CHANNEL", "RTC__EVENT_TYPE__EVENT_REMOTE_SELECT_CHANNEL", 4007 },
+  { "EVENT_SELECTED_CHANNEL", "RTC__EVENT_TYPE__EVENT_SELECTED_CHANNEL", 4008 },
+  { "EVENT_MUTED_REQ", "RTC__EVENT_TYPE__EVENT_MUTED_REQ", 5001 },
+  { "EVENT_MUTED_RESP", "RTC__EVENT_TYPE__EVENT_MUTED_RESP", 5002 },
+  { "EVENT_SUBSCRIBE_REQ", "RTC__EVENT_TYPE__EVENT_SUBSCRIBE_REQ", 5003 },
+  { "EVENT_SUBSCRIBE_RESP", "RTC__EVENT_TYPE__EVENT_SUBSCRIBE_RESP", 5004 },
+  { "EVENT_ADDED_TRACK_NOTIFY", "RTC__EVENT_TYPE__EVENT_ADDED_TRACK_NOTIFY", 5005 },
+  { "EVENT_REMOVED_TRACK_NOTIFY", "RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_NOTIFY", 5006 },
+  { "EVENT_FIRST_AUDIO_PACKET", "RTC__EVENT_TYPE__EVENT_FIRST_AUDIO_PACKET", 5007 },
+  { "EVENT_FIRST_VIDEO_PACKET", "RTC__EVENT_TYPE__EVENT_FIRST_VIDEO_PACKET", 5008 },
+  { "EVENT_REMOTE_MEDIA_READY", "RTC__EVENT_TYPE__EVENT_REMOTE_MEDIA_READY", 5009 },
   { "EVENT_INVITE", "RTC__EVENT_TYPE__EVENT_INVITE", 7001 },
   { "EVENT_RINGING", "RTC__EVENT_TYPE__EVENT_RINGING", 7002 },
   { "EVENT_ACCEPT", "RTC__EVENT_TYPE__EVENT_ACCEPT", 7003 },
   { "EVENT_HANGUP", "RTC__EVENT_TYPE__EVENT_HANGUP", 7004 },
 };
 static const ProtobufCIntRange rtc__event_type__value_ranges[] = {
-{0, 0},{1001, 1},{2001, 9},{3001, 16},{4001, 23},{4006, 27},{5001, 36},{6001, 40},{7001, 43},{0, 47}
+{0, 0},{1001, 1},{2001, 9},{3001, 24},{4001, 33},{5001, 41},{7001, 50},{0, 54}
 };
-static const ProtobufCEnumValueIndex rtc__event_type__enum_values_by_name[47] =
+static const ProtobufCEnumValueIndex rtc__event_type__enum_values_by_name[54] =
 {
-  { "EVENT_ACCEPT", 45 },
-  { "EVENT_ANSWER_RESP", 25 },
-  { "EVENT_ANSWER_SEND", 24 },
+  { "EVENT_ACCEPT", 52 },
+  { "EVENT_ADDED_TRACK_NOTIFY", 45 },
+  { "EVENT_ANSWER_NOTIFY", 29 },
+  { "EVENT_ANSWER_REQ", 27 },
+  { "EVENT_ANSWER_RESP", 28 },
   { "EVENT_BOOT_NODE_PROBE", 3 },
   { "EVENT_BOOT_NODE_SELECTED", 4 },
-  { "EVENT_DC_STATE", 38 },
-  { "EVENT_FIRST_AUDIO_PACKET", 40 },
-  { "EVENT_FIRST_VIDEO_PACKET", 41 },
-  { "EVENT_HANGUP", 46 },
-  { "EVENT_ICE_STATE", 37 },
+  { "EVENT_DC_STATE", 35 },
+  { "EVENT_FIRST_AUDIO_PACKET", 47 },
+  { "EVENT_FIRST_VIDEO_PACKET", 48 },
+  { "EVENT_HANGUP", 53 },
+  { "EVENT_ICE_STATE", 34 },
   { "EVENT_INIT", 1 },
-  { "EVENT_INVITE", 43 },
-  { "EVENT_JOINED_MEDIA", 17 },
-  { "EVENT_JOIN_MEDIA", 16 },
-  { "EVENT_MESH_ANSWER_RECV", 32 },
-  { "EVENT_MESH_ANSWER_RESP", 31 },
-  { "EVENT_MESH_ANSWER_SEND", 30 },
-  { "EVENT_MESH_NEGOTIATE_RESP", 35 },
-  { "EVENT_MESH_NEGOTIATE_SEND", 34 },
-  { "EVENT_MESH_OFFER_RECV", 33 },
-  { "EVENT_MESH_OFFER_RESP", 29 },
-  { "EVENT_MESH_OFFER_SEND", 28 },
-  { "EVENT_NEGOTIATE_RESP", 27 },
-  { "EVENT_NEGOTIATE_SEND", 26 },
+  { "EVENT_INVITE", 50 },
+  { "EVENT_JOIN_REQ", 17 },
+  { "EVENT_JOIN_RESP", 18 },
+  { "EVENT_LEAVE_REQ", 21 },
+  { "EVENT_LEAVE_RESP", 22 },
+  { "EVENT_LEFT_NOTIFY", 23 },
+  { "EVENT_MUTED_REQ", 41 },
+  { "EVENT_MUTED_RESP", 42 },
+  { "EVENT_NEGOTIATE_NOTIFY", 32 },
+  { "EVENT_NEGOTIATE_REQ", 30 },
+  { "EVENT_NEGOTIATE_RESP", 31 },
   { "EVENT_NET_TYPE", 2 },
-  { "EVENT_NODELIST_RECV", 13 },
+  { "EVENT_NODELIST_NOTIFY", 13 },
   { "EVENT_NODELIST_REQ", 5 },
   { "EVENT_NODELIST_RESP", 6 },
-  { "EVENT_NODE_RTTS", 14 },
-  { "EVENT_OFFER_RECV", 23 },
-  { "EVENT_PC_STATE", 36 },
+  { "EVENT_NODE_RTTS_REQ", 14 },
+  { "EVENT_NODE_RTTS_RESP", 15 },
+  { "EVENT_OFFER_NOTIFY", 26 },
+  { "EVENT_OFFER_REQ", 24 },
+  { "EVENT_OFFER_RESP", 25 },
+  { "EVENT_PC_STATE", 33 },
   { "EVENT_PRE_CONN_END", 8 },
   { "EVENT_PRE_CONN_START", 7 },
-  { "EVENT_REMOTE_JOINED_MEDIA", 18 },
-  { "EVENT_REMOTE_MEDIA_READY", 42 },
-  { "EVENT_REMOTE_NODE_RTTS", 15 },
-  { "EVENT_REMOTE_SELECT_CHANNEL", 21 },
+  { "EVENT_REMOTE_JOINED", 19 },
+  { "EVENT_REMOTE_MEDIA_READY", 49 },
+  { "EVENT_REMOTE_NODE_RTTS", 16 },
+  { "EVENT_REMOTE_SELECT_CHANNEL", 39 },
   { "EVENT_REMOTE_SIG_JOINED", 12 },
-  { "EVENT_RINGING", 44 },
-  { "EVENT_SELECTED_CANDIDATE", 39 },
-  { "EVENT_SELECTED_CHANNEL", 22 },
-  { "EVENT_SELECT_CHANNEL", 19 },
-  { "EVENT_SELECT_CHANNEL_RESP", 20 },
+  { "EVENT_REMOVED_TRACK_NOTIFY", 46 },
+  { "EVENT_RINGING", 51 },
+  { "EVENT_SELECTED_CANDIDATE", 36 },
+  { "EVENT_SELECTED_CHANNEL", 40 },
+  { "EVENT_SELECTED_NODE", 20 },
+  { "EVENT_SELECT_CHANNEL_REQ", 37 },
+  { "EVENT_SELECT_CHANNEL_RESP", 38 },
   { "EVENT_SIG_CONN_END", 10 },
   { "EVENT_SIG_CONN_START", 9 },
   { "EVENT_SIG_JOINED", 11 },
+  { "EVENT_SUBSCRIBE_REQ", 43 },
+  { "EVENT_SUBSCRIBE_RESP", 44 },
   { "EVENT_UNKNOWN", 0 },
 };
 const ProtobufCEnumDescriptor rtc__event_type__descriptor =
@@ -5540,11 +5554,11 @@ const ProtobufCEnumDescriptor rtc__event_type__descriptor =
   "EventType",
   "Rtc__EventType",
   "rtc",
-  47,
+  54,
   rtc__event_type__enum_values_by_number,
-  47,
+  54,
   rtc__event_type__enum_values_by_name,
-  9,
+  7,
   rtc__event_type__value_ranges,
   NULL,NULL,NULL,NULL   /* reserved[1234] */
 };

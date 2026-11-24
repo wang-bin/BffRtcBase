@@ -41,6 +41,7 @@ namespace {
 struct RespEvent {
     Rtc__EventType type = RTC__EVENT_TYPE__EVENT_UNKNOWN;
     Rtc__Channel channel = RTC__CHANNEL__CHANNEL_SFU;
+    optional<int64_t> extNum; // 无约定 ext_num 的 RESP 不填，避免与语义 0 混淆
 };
 
 // SignalRequest.channel / listener key：0=SFU，1=MESH
@@ -50,6 +51,11 @@ static bool isMeshChannel(int channel) {
 
 static Rtc__Channel eventChannel(int channel) {
     return isMeshChannel(channel) ? RTC__CHANNEL__CHANNEL_MESH : RTC__CHANNEL__CHANNEL_SFU;
+}
+
+// SELECT_CHANNEL_* / SELECTED_CHANNEL 约定 ext_num：0=SFU，1=Mesh
+static int64_t channelExtNum(Rtc__Channel channel) {
+    return channel == RTC__CHANNEL__CHANNEL_MESH ? 1 : 0;
 }
 
 // Extract host part from a URL or "host:port" string.
@@ -216,8 +222,8 @@ static string signalRequestToString(const Rtc__SignalRequest& msg) {
             return "SrtpKey: " + pbJson(msg.srtp_key ? &msg.srtp_key->base : nullptr);
         case RTC__SIGNAL_REQUEST__MESSAGE_NODE_RTTS:
             return "NodeRtts: " + pbJson(msg.node_rtts ? &msg.node_rtts->base : nullptr);
-        case RTC__SIGNAL_REQUEST__MESSAGE_MUTE:
-            return "Mute: " + pbJson(msg.mute ? &msg.mute->base : nullptr);
+        case RTC__SIGNAL_REQUEST__MESSAGE_MUTED:
+            return "Muted: " + pbJson(msg.muted ? &msg.muted->base : nullptr);
         case RTC__SIGNAL_REQUEST__MESSAGE_STATS_LOG:
             return "StatsLog: " + pbJson(msg.stats_log ? &msg.stats_log->base : nullptr);
         case RTC__SIGNAL_REQUEST__MESSAGE_SELECT_CHANNEL:
@@ -1303,7 +1309,7 @@ void Signal::sendJoin(int channel) {
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_JOIN;
     req.join = &join.opts;
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_JOIN_MEDIA, eventChannel(channel));
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_JOIN_REQ, eventChannel(channel));
     sendRequest(req, true);
 }
 
@@ -1353,12 +1359,15 @@ void Signal::offer(const std::string& sdp, int channel) {
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_OFFER;
     req.offer = &offer;
-    EventLogger::shared().log(isMeshChannel(channel) ? RTC__EVENT_TYPE__EVENT_MESH_OFFER_SEND : RTC__EVENT_TYPE__EVENT_NEGOTIATE_SEND, eventChannel(channel));
-    // 先分配 id 并登记，再发送，避免 RESPONSE 抢先到达漏报 *_RESP
+    const auto ch = eventChannel(channel);
+    // ext_num: 明文 SDP 长度（压缩前后语义一致，便于分析）
+    const int64_t sdpLen = static_cast<int64_t>(sdp.size());
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_OFFER_REQ, ch, sdpLen);
+    // 先分配 id 并登记，再发送，避免 RESPONSE 抢先到达漏报 OFFER_RESP
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
-    trackRespEvent(req.id, isMeshChannel(channel) ? RTC__EVENT_TYPE__EVENT_MESH_OFFER_RESP : RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP, eventChannel(channel));
+    trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_OFFER_RESP, ch, sdpLen);
     // Mesh publish/subscribe may offer before the peer has joined (814 no selected node).
     sendRequest(req);
 }
@@ -1384,11 +1393,13 @@ void Signal::answer(const std::string& sdp, int channel) {
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_ANSWER;
     req.answer = &answer;
-    EventLogger::shared().log(isMeshChannel(channel) ? RTC__EVENT_TYPE__EVENT_MESH_ANSWER_SEND : RTC__EVENT_TYPE__EVENT_ANSWER_SEND, eventChannel(channel));
+    const auto ch = eventChannel(channel);
+    const int64_t sdpLen = static_cast<int64_t>(sdp.size());
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ANSWER_REQ, ch, sdpLen);
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
-    trackRespEvent(req.id, isMeshChannel(channel) ? RTC__EVENT_TYPE__EVENT_MESH_ANSWER_RESP : RTC__EVENT_TYPE__EVENT_ANSWER_RESP, eventChannel(channel));
+    trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_ANSWER_RESP, ch, sdpLen);
     sendRequest(req, true);
 }
 
@@ -1397,11 +1408,13 @@ void Signal::negotiation(bool negotiation, int channel) {
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_NEGOTIATE;
     req.negotiate = negotiation ? 1 : 0;
-    EventLogger::shared().log(isMeshChannel(channel) ? RTC__EVENT_TYPE__EVENT_MESH_NEGOTIATE_SEND : RTC__EVENT_TYPE__EVENT_NEGOTIATE_SEND, eventChannel(channel), negotiation ? 1 : 0);
+    const auto ch = eventChannel(channel);
+    const int64_t extNum = negotiation ? 1 : 0;
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NEGOTIATE_REQ, ch, extNum);
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
-    trackRespEvent(req.id, isMeshChannel(channel) ? RTC__EVENT_TYPE__EVENT_MESH_NEGOTIATE_RESP : RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP, eventChannel(channel));
+    trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP, ch, extNum);
     requestOrAgain(req);
 }
 
@@ -1418,6 +1431,11 @@ void Signal::subscribe(bool audio, bool video, int channel) {
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_SUBSCRIBE;
     req.subscribe = &subscribe;
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SUBSCRIBE_REQ, eventChannel(channel));
+    if (req.id == 0) {
+        req.id = d->msg_id.fetch_add(1);
+    }
+    trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_SUBSCRIBE_RESP, eventChannel(channel));
     sendRequest(req);
     // ws 可能未连接，则 join 时用 autoSubscribe 补上.
     d->subscribing = audio || video;
@@ -1452,26 +1470,43 @@ void Signal::nodeRtts(const std::vector<std::pair<std::string, int>>& rtts, int 
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_NODE_RTTS;
     req.node_rtts = &nodeRtts;
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODE_RTTS);
+    // 请求与应答分开记：先占 id 再发送，避免 RESPONSE 先到漏报 NODE_RTTS_RESP
+    // ext_json：节点 RTTs 数组 [{"ip","rtt"},…]，与协议注释 / iOS 对齐
+    const auto ch = eventChannel(channel);
+    const int64_t nRtts = static_cast<int64_t>(rtts.size());
+    nlohmann::json rttsArr = nlohmann::json::array();
+    for (const auto& [ip, rtt] : rtts) {
+        rttsArr.push_back({{"ip", ip}, {"rtt", rtt < 0 ? 0 : rtt}});
+    }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODE_RTTS_REQ, ch, nRtts, rttsArr.dump());
+    if (req.id == 0) {
+        req.id = d->msg_id.fetch_add(1);
+    }
+    trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_NODE_RTTS_RESP, ch, nRtts);
     sendRequest(req);
 }
 
 void Signal::mute(bool on, uint32_t rtpTime, bool video, int channel) {
-    Rtc__Mute mute = RTC__MUTE__INIT;
-    Rtc__Mute__Media media = RTC__MUTE__MEDIA__INIT;
-    media.mute = on ? 1 : 0;
+    Rtc__Muted muted = RTC__MUTED__INIT;
+    Rtc__Muted__Media media = RTC__MUTED__MEDIA__INIT;
+    media.muted = on ? 1 : 0;
     media.timestamp = rtpTime;
     if (video) {
-        mute.video = &media;
+        muted.video = &media;
     } else {
-        mute.audio = &media;
+        muted.audio = &media;
     }
 
     Rtc__SignalRequest req = RTC__SIGNAL_REQUEST__INIT;
     req.channel = static_cast<uint32_t>(channel);
-    req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_MUTE;
-    req.mute = &mute;
-    // recreate 重连会在 publish 里发送 mute
+    req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_MUTED;
+    req.muted = &muted;
+    // recreate 重连会在 publish 里发送静音；先占 id 再发，避免漏报 MUTED_RESP
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_MUTED_REQ, eventChannel(channel));
+    if (req.id == 0) {
+        req.id = d->msg_id.fetch_add(1);
+    }
+    trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_MUTED_RESP, eventChannel(channel));
     requestOrAgain(req);
 }
 
@@ -1484,11 +1519,11 @@ void Signal::selectChannel(int select, int channel) {
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_SELECT_CHANNEL;
     req.select_channel = &selectChannel;
     const auto selected = eventChannel(select);
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL, selected);
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_REQ, selected, channelExtNum(selected));
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
-    trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_RESP, selected);
+    trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_RESP, selected, channelExtNum(selected));
     requestOrAgain(req);
 }
 
@@ -1591,7 +1626,9 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             if (sdp == d->last_offer) {
                 LOGW("offer sdp not changed, ignore");
             } else {
-                EventLogger::shared().log(isMeshChannel(static_cast<int>(signalResponse->channel)) ? RTC__EVENT_TYPE__EVENT_MESH_OFFER_RECV : RTC__EVENT_TYPE__EVENT_OFFER_RECV, eventChannel(static_cast<int>(signalResponse->channel)));
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_OFFER_NOTIFY,
+                                         eventChannel(static_cast<int>(signalResponse->channel)),
+                                         static_cast<int64_t>(sdp.size()));
                 if (listener) {
                     listener->onOffer(sdp);
                 }
@@ -1607,7 +1644,9 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
                 break;
             }
             if (!sdp.empty()) {
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_MESH_ANSWER_RECV, eventChannel(static_cast<int>(signalResponse->channel)));
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ANSWER_NOTIFY,
+                                         eventChannel(static_cast<int>(signalResponse->channel)),
+                                         static_cast<int64_t>(sdp.size()));
                 listener->onAnswer(sdp);
             } else {
                 ERROR("answer sdp empty after resolve");
@@ -1625,8 +1664,20 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             break;
         }
         case RTC__SIGNAL_RESPONSE__MESSAGE_NODE_LIST: {
-            LOGD("%s nodeList: %s", prefix.c_str(), pbJson(signalResponse->node_list ? &signalResponse->node_list->base : nullptr).c_str());
-            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODELIST_RECV);
+            const auto listJson = pbJson(signalResponse->node_list ? &signalResponse->node_list->base : nullptr);
+            LOGD("%s nodeList: %s", prefix.c_str(), listJson.c_str());
+            // ext_json：节点 IP 数组，与协议注释 / iOS 对齐（日志仍用完整 NodeList pbJson）
+            nlohmann::json ipsArr = nlohmann::json::array();
+            if (signalResponse->node_list) {
+                for (size_t i = 0; i < signalResponse->node_list->n_ips; ++i) {
+                    if (signalResponse->node_list->ips[i]) {
+                        ipsArr.push_back(signalResponse->node_list->ips[i]);
+                    }
+                }
+            }
+            const int64_t nIps = static_cast<int64_t>(ipsArr.size());
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODELIST_NOTIFY, RTC__CHANNEL__CHANNEL_SFU,
+                                      nIps, ipsArr.dump());
             if (signalResponse->node_list) {
                 std::vector<std::string> nodes;
                 nodes.reserve(signalResponse->node_list->n_ips);
@@ -1655,28 +1706,43 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
                 d->rtts[static_cast<int>(signalResponse->channel)] = timestampMs32() - signalResponse->pong->timestamp;
             }
             break;
-        case RTC__SIGNAL_RESPONSE__MESSAGE_ADD_TRACK:
-            LOGD("%s addTrack: %s", prefix.c_str(), pbJson(signalResponse->add_track ? &signalResponse->add_track->base : nullptr).c_str());
-            if (listener && signalResponse->add_track) {
-                listener->onAddTrack(signalResponse->add_track);
-                for (size_t i = 0; i < signalResponse->add_track->n_tracks; ++i) {
-                    auto* track = signalResponse->add_track->tracks[i];
-                    if (track) {
-                        listener->onAddStream(track);
+        case RTC__SIGNAL_RESPONSE__MESSAGE_ADDED_TRACK:
+            LOGD("%s addedTrack: %s", prefix.c_str(), pbJson(signalResponse->added_track ? &signalResponse->added_track->base : nullptr).c_str());
+            if (signalResponse->added_track) {
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ADDED_TRACK_NOTIFY,
+                                          eventChannel(static_cast<int>(signalResponse->channel)),
+                                          static_cast<int64_t>(signalResponse->added_track->n_tracks));
+                if (listener) {
+                    listener->onAddTrack(signalResponse->added_track);
+                    for (size_t i = 0; i < signalResponse->added_track->n_tracks; ++i) {
+                        auto* track = signalResponse->added_track->tracks[i];
+                        if (track) {
+                            listener->onAddStream(track);
+                        }
                     }
                 }
             }
             break;
-        case RTC__SIGNAL_RESPONSE__MESSAGE_REMOVE_TRACK:
-            LOGD("%s removeTrack: %s", prefix.c_str(), pbJson(signalResponse->remove_track ? &signalResponse->remove_track->base : nullptr).c_str());
-            if (listener && signalResponse->remove_track) {
-                listener->onRemoveTracks(signalResponse->remove_track);
+        case RTC__SIGNAL_RESPONSE__MESSAGE_REMOVED_TRACK:
+            LOGD("%s removedTrack: %s", prefix.c_str(), pbJson(signalResponse->removed_track ? &signalResponse->removed_track->base : nullptr).c_str());
+            if (signalResponse->removed_track) {
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_NOTIFY,
+                                          eventChannel(static_cast<int>(signalResponse->channel)),
+                                          static_cast<int64_t>(signalResponse->removed_track->n_tracks));
+                if (listener) {
+                    listener->onRemoveTracks(signalResponse->removed_track);
+                }
             }
             break;
-        case RTC__SIGNAL_RESPONSE__MESSAGE_LEAVED:
-            LOGD("%s leaved: %s", prefix.c_str(), pbJson(signalResponse->leaved ? &signalResponse->leaved->base : nullptr).c_str());
-            if (listener && signalResponse->leaved) {
-                listener->onLeaved(signalResponse->leaved);
+        case RTC__SIGNAL_RESPONSE__MESSAGE_LEFT:
+            LOGD("%s left: %s", prefix.c_str(), pbJson(signalResponse->left ? &signalResponse->left->base : nullptr).c_str());
+            if (signalResponse->left) {
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_LEFT_NOTIFY,
+                                          eventChannel(static_cast<int>(signalResponse->channel)),
+                                          static_cast<int64_t>(signalResponse->left->reason));
+                if (listener) {
+                    listener->onLeaved(signalResponse->left);
+                }
             }
             break;
         case RTC__SIGNAL_RESPONSE__MESSAGE_STATE:
@@ -1727,6 +1793,10 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             break;
         case RTC__SIGNAL_RESPONSE__MESSAGE_NEGOTIATE:
             LOGD("%s negotiate: %d", prefix.c_str(), signalResponse->negotiate != 0);
+            // 对端推送的协商通知，与本端请求的 NEGOTIATE_RESP 分开
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NEGOTIATE_NOTIFY,
+                                      eventChannel(static_cast<int>(signalResponse->channel)),
+                                      signalResponse->negotiate ? 1 : 0);
             if (listener) {
                 listener->onNegotiation(signalResponse->negotiate != 0);
             }
@@ -1889,12 +1959,12 @@ uint32_t Signal::requestOrAgain(Rtc__SignalRequest& req) {
     return req.id;
 }
 
-void Signal::trackRespEvent(uint32_t reqId, Rtc__EventType type, Rtc__Channel channel) {
+void Signal::trackRespEvent(uint32_t reqId, Rtc__EventType type, Rtc__Channel channel, optional<int64_t> extNum) {
     if (reqId == 0 || type == RTC__EVENT_TYPE__EVENT_UNKNOWN) {
         return;
     }
     const scoped_lock lock(d->resp_event_mtx);
-    d->resp_events[reqId] = {.type = type, .channel = channel};
+    d->resp_events[reqId] = {.type = type, .channel = channel, .extNum = extNum};
 }
 
 void Signal::emitRespEventIfAny(uint32_t reqId) {
@@ -1906,7 +1976,12 @@ void Signal::emitRespEventIfAny(uint32_t reqId) {
             d->resp_events.erase(it);
         }
     }
-    if (ev) {
+    if (!ev) {
+        return;
+    }
+    if (ev->extNum) {
+        EventLogger::shared().log(ev->type, ev->channel, *ev->extNum);
+    } else {
         EventLogger::shared().log(ev->type, ev->channel);
     }
 }
@@ -1917,6 +1992,12 @@ uint32_t Signal::sendLeave() {
     req.channel = 0;
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_LEAVE;
     req.leave = &leave;
+    // 离开只走 SFU；先占 id 再发，RESPONSE 到达时记 LEAVE_RESP
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_LEAVE_REQ);
+    if (req.id == 0) {
+        req.id = d->msg_id.fetch_add(1);
+    }
+    trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_LEAVE_RESP, RTC__CHANNEL__CHANNEL_SFU);
     if (sendRequest(req)) {
         return req.id;
     }

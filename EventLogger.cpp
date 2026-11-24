@@ -32,7 +32,7 @@ int64_t WallNowMs() {
 struct PendingEvent {
     Rtc__EventType type = RTC__EVENT_TYPE__EVENT_UNKNOWN;
     int32_t errCode = 0;
-    int64_t extNum = 0;
+    optional<int64_t> extNum; // 无约定则空，与语义 0 区分
     string extJson;
     Rtc__Channel channel = RTC__CHANNEL__CHANNEL_SFU;
     int64_t rawTimeMs = 0; // 未加 clockOffset 的墙钟
@@ -49,7 +49,9 @@ Rtc__EventLog MakeEventLog(PendingEvent& e, int64_t offset) {
     msg.event_type = e.type;
     msg.event_time = e.rawTimeMs + offset;
     msg.err_code = e.errCode;
-    msg.ext_num = e.extNum;
+    if (e.extNum) {
+        msg.ext_num = *e.extNum;
+    }
     if (!e.roomId.empty()) {
         msg.room_id = e.roomId.data();
     }
@@ -60,6 +62,17 @@ Rtc__EventLog MakeEventLog(PendingEvent& e, int64_t offset) {
         msg.ext_json = e.extJson.data();
     }
     return msg;
+}
+
+EventNotify MakeNotify(const PendingEvent& e, int64_t offset) {
+    return EventNotify{
+        .type = e.type,
+        .channel = e.channel,
+        .eventTime = e.rawTimeMs + offset,
+        .errCode = e.errCode,
+        .extNum = e.extNum,
+        .extJson = e.extJson,
+    };
 }
 
 string PendingPath(const string& dir) {
@@ -243,7 +256,7 @@ void EventLogger::hangup(Rtc__HangupReason reason) {
     log(RTC__EVENT_TYPE__EVENT_HANGUP, RTC__CHANNEL__CHANNEL_SFU, static_cast<int64_t>(reason));
 }
 
-void EventLogger::log(Rtc__EventType type, Rtc__Channel channel, int64_t extNum, string extJson, int32_t errCode, int64_t eventTimeMs) {
+void EventLogger::log(Rtc__EventType type, Rtc__Channel channel, optional<int64_t> extNum, string extJson, int32_t errCode, int64_t eventTimeMs) {
     PendingEvent e{
         .type = type,
         .errCode = errCode,
@@ -345,7 +358,7 @@ void EventLogger::flush() {
     }
 
     for (auto& event : toNotify) {
-        onEvent(MakeEventLog(event, offset));
+        onEvent(MakeNotify(event, offset));
     }
 }
 

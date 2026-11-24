@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -104,7 +105,9 @@ private:
     bool sendRequest(Rtc__SignalRequest& req, bool important = false);
     // 发送失败则入队重发；返回已分配的 msg id（便于登记 RESP 事件）
     uint32_t requestOrAgain(Rtc__SignalRequest& req);
-    void trackRespEvent(uint32_t reqId, Rtc__EventType type, Rtc__Channel channel);
+    // extNum：仅对有约定的 RESP（如 NEGOTIATE/SELECT_CHANNEL）传入；其余保持 nullopt
+    void trackRespEvent(uint32_t reqId, Rtc__EventType type, Rtc__Channel channel,
+                        std::optional<int64_t> extNum = std::nullopt);
     void emitRespEventIfAny(uint32_t reqId);
     void sendJoin(int channel);
     uint32_t sendLeave();

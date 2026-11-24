@@ -25,15 +25,15 @@ typedef struct Rtc__SessionDescription Rtc__SessionDescription;
 typedef struct Rtc__Subscribe Rtc__Subscribe;
 typedef struct Rtc__Subscribe__Media Rtc__Subscribe__Media;
 typedef struct Rtc__Subscribe__Options Rtc__Subscribe__Options;
-typedef struct Rtc__AddTrack Rtc__AddTrack;
+typedef struct Rtc__AddedTrack Rtc__AddedTrack;
 typedef struct Rtc__TrackInfo Rtc__TrackInfo;
-typedef struct Rtc__RemoveTrack Rtc__RemoveTrack;
+typedef struct Rtc__RemovedTrack Rtc__RemovedTrack;
 typedef struct Rtc__State Rtc__State;
 typedef struct Rtc__States Rtc__States;
 typedef struct Rtc__Options Rtc__Options;
 typedef struct Rtc__Location Rtc__Location;
 typedef struct Rtc__Joined Rtc__Joined;
-typedef struct Rtc__Leaved Rtc__Leaved;
+typedef struct Rtc__Left Rtc__Left;
 typedef struct Rtc__Leave Rtc__Leave;
 typedef struct Rtc__Ping Rtc__Ping;
 typedef struct Rtc__Pong Rtc__Pong;
@@ -41,8 +41,8 @@ typedef struct Rtc__Response Rtc__Response;
 typedef struct Rtc__Vad Rtc__Vad;
 typedef struct Rtc__Volume Rtc__Volume;
 typedef struct Rtc__Broadcast Rtc__Broadcast;
-typedef struct Rtc__Mute Rtc__Mute;
-typedef struct Rtc__Mute__Media Rtc__Mute__Media;
+typedef struct Rtc__Muted Rtc__Muted;
+typedef struct Rtc__Muted__Media Rtc__Muted__Media;
 typedef struct Rtc__PeerInfo Rtc__PeerInfo;
 typedef struct Rtc__SrtpKey Rtc__SrtpKey;
 typedef struct Rtc__NodeList Rtc__NodeList;
@@ -154,29 +154,29 @@ typedef enum _Rtc__ConnState {
  */
 typedef enum _Rtc__CloseReason {
   /*
-   * 客户端主动离开，服务端信令通道与媒体通道关闭，应该结束通话
+   * 客户端主动离开，服务端信令通道与媒体连接关闭，应该结束通话
    */
-  RTC__CLOSE_REASON__REASON_USER_LEAVE = 0,
+  RTC__CLOSE_REASON__USER_LEAVE = 0,
   /*
-   * 服务端媒体通道等待超时而关闭，应该结束通话
+   * 服务端媒体连接等待超时而关闭，应该结束通话
    */
-  RTC__CLOSE_REASON__REASON_PEER_TIMEOUT = 1,
+  RTC__CLOSE_REASON__CONN_TIMEOUT = 1,
   /*
-   * 服务端媒体通道关闭，应该结束通话
+   * 服务端媒体连接关闭，应该结束通话
    */
-  RTC__CLOSE_REASON__REASON_PEER_CLOSED = 2,
+  RTC__CLOSE_REASON__CONN_CLOSED = 2,
   /*
    * 服务端房间关闭（例如服务节点关闭时会触发），应该结束通话
    */
-  RTC__CLOSE_REASON__REASON_ROOM_CLOSED = 5,
+  RTC__CLOSE_REASON__ROOM_CLOSED = 5,
   /*
-   * 服务端信令通道被动关闭（例如客户端断网会触发），此时媒体通道可能还在，不应该结束通话
+   * 服务端信令通道被动关闭（例如客户端断网会触发），此时媒体连接可能还在，不应该结束通话
    */
-  RTC__CLOSE_REASON__REASON_SIGNAL_CLOSED = 4,
+  RTC__CLOSE_REASON__SIGNAL_CLOSED = 4,
   /*
-   * 服务端重新创建媒体通道而关闭旧的，不应该结束通话
+   * 服务端重新创建媒体连接而关闭旧的，不应该结束通话
    */
-  RTC__CLOSE_REASON__REASON_PEER_RECREAT = 3
+  RTC__CLOSE_REASON__CONN_RECREAT = 3
     PROTOBUF_C__FORCE_ENUM_TO_BE_INT_SIZE(RTC__CLOSE_REASON)
 } Rtc__CloseReason;
 /*
@@ -213,7 +213,7 @@ typedef enum _Rtc__OsType {
  * SRTP 加密算法
  */
 typedef enum _Rtc__SrtpProfile {
-  RTC__SRTP_PROFILE__UNKNOWN = 0,
+  RTC__SRTP_PROFILE__ENCRYPTION_UNKNOWN = 0,
   RTC__SRTP_PROFILE__AES128_CM_HMAC_SHA1_80 = 1,
   RTC__SRTP_PROFILE__AES128_CM_HMAC_SHA1_32 = 2,
   RTC__SRTP_PROFILE__AES256_CM_HMAC_SHA1_80 = 3,
@@ -334,7 +334,7 @@ typedef enum _Rtc__EventType {
    */
   RTC__EVENT_TYPE__EVENT_PRE_CONN_END = 1008,
   /*
-   * 信令连接与节点选择
+   * 加入/离开
    */
   /*
    * 信令连接开始，ext_num: 第几次连接
@@ -345,145 +345,170 @@ typedef enum _Rtc__EventType {
    */
   RTC__EVENT_TYPE__EVENT_SIG_CONN_END = 2002,
   /*
-   * 已加入信令节点
+   * 已加入信令节点，ext_num: 当前用户数
    */
   RTC__EVENT_TYPE__EVENT_SIG_JOINED = 2003,
   /*
-   * 对方已加入信令节点
+   * 对方已加入信令节点，ext_num: 当前用户数
    */
   RTC__EVENT_TYPE__EVENT_REMOTE_SIG_JOINED = 2004,
   /*
-   * 收到节点列表通知
+   * 收到节点列表，ext_num: 节点数量，ext_json: 节点列表
    */
-  RTC__EVENT_TYPE__EVENT_NODELIST_RECV = 2005,
+  RTC__EVENT_TYPE__EVENT_NODELIST_NOTIFY = 2005,
   /*
-   * 发送节点 RTTs
+   * 发送 NodeRTTs，ext_num: 节点数量，ext_json: 节点 RTTs
    */
-  RTC__EVENT_TYPE__EVENT_NODE_RTTS = 2006,
+  RTC__EVENT_TYPE__EVENT_NODE_RTTS_REQ = 2006,
   /*
-   * 收到对方节点 RTTs
+   * NodeRTTs 信令响应，ext_num: 节点数量
    */
-  RTC__EVENT_TYPE__EVENT_REMOTE_NODE_RTTS = 2007,
+  RTC__EVENT_TYPE__EVENT_NODE_RTTS_RESP = 2007,
   /*
-   * 加入媒体节点与通道选择
+   * 收到对方 NodeRTTs，ext_num: 节点数量
    */
+  RTC__EVENT_TYPE__EVENT_REMOTE_NODE_RTTS = 2008,
   /*
-   * 加入媒体节点
+   * 加入媒体节点，ext_json: 详细参数
    */
-  RTC__EVENT_TYPE__EVENT_JOIN_MEDIA = 3001,
+  RTC__EVENT_TYPE__EVENT_JOIN_REQ = 2009,
   /*
-   * 已加入媒体节点
+   * 已加入媒体节点，ext_num: 需要更新用户数量，ext_json: 加入的媒体节点ID
    */
-  RTC__EVENT_TYPE__EVENT_JOINED_MEDIA = 3002,
+  RTC__EVENT_TYPE__EVENT_JOIN_RESP = 2010,
   /*
-   * 对方已加入媒体节点
+   * 对方已加入媒体节点，ext_num: 更新用户数量，ext_json: 对方ID与媒体节点ID
    */
-  RTC__EVENT_TYPE__EVENT_REMOTE_JOINED_MEDIA = 3003,
+  RTC__EVENT_TYPE__EVENT_REMOTE_JOINED = 2011,
   /*
-   * 选择媒体通道
+   * 选中的媒体节点，ext_json: 节点ID，此事件仅在服务端触发
    */
-  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL = 3004,
+  RTC__EVENT_TYPE__EVENT_SELECTED_NODE = 2012,
   /*
-   * 选择媒体通道响应
+   * 发送 Leave，ext_num: 离开原因（CloseReason)
    */
-  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_RESP = 3005,
+  RTC__EVENT_TYPE__EVENT_LEAVE_REQ = 2013,
   /*
-   * 对方选择媒体通道
+   * Leave 信令响应
    */
-  RTC__EVENT_TYPE__EVENT_REMOTE_SELECT_CHANNEL = 3006,
+  RTC__EVENT_TYPE__EVENT_LEAVE_RESP = 2014,
   /*
-   * 已选中媒体通道
+   * 已离开信令/媒体节点，ext_num: 离开原因（CloseReason)
    */
-  RTC__EVENT_TYPE__EVENT_SELECTED_CHANNEL = 3007,
+  RTC__EVENT_TYPE__EVENT_LEFT_NOTIFY = 2015,
   /*
    * SDP 协商
    */
   /*
-   * SFU: 收到对方 Offer
+   * 发送 Offer，ext_num: SDP 长度
    */
-  RTC__EVENT_TYPE__EVENT_OFFER_RECV = 4001,
+  RTC__EVENT_TYPE__EVENT_OFFER_REQ = 3001,
   /*
-   * SFU: 发送 Answer
+   * Offer 信令响应，ext_num: SDP 长度
    */
-  RTC__EVENT_TYPE__EVENT_ANSWER_SEND = 4002,
+  RTC__EVENT_TYPE__EVENT_OFFER_RESP = 3002,
   /*
-   * SFU: Answer 信令响应
+   * 收到对方 Offer，ext_num: SDP 长度
    */
-  RTC__EVENT_TYPE__EVENT_ANSWER_RESP = 4003,
+  RTC__EVENT_TYPE__EVENT_OFFER_NOTIFY = 3003,
   /*
-   * SFU: 发送 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   * 发送 Answer，ext_num: SDP 长度
    */
-  RTC__EVENT_TYPE__EVENT_NEGOTIATE_SEND = 4004,
+  RTC__EVENT_TYPE__EVENT_ANSWER_REQ = 3004,
   /*
-   * SFU: Negotiate 信令响应
+   * Answer 信令响应，ext_num: SDP 长度
    */
-  RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP = 4006,
+  RTC__EVENT_TYPE__EVENT_ANSWER_RESP = 3005,
   /*
-   * Mesh: 发送 Offer
+   * 收到对方 Answer，ext_num: SDP 长度
    */
-  RTC__EVENT_TYPE__EVENT_MESH_OFFER_SEND = 4007,
+  RTC__EVENT_TYPE__EVENT_ANSWER_NOTIFY = 3006,
   /*
-   * Mesh: Offer 信令响应
+   * 发送 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
    */
-  RTC__EVENT_TYPE__EVENT_MESH_OFFER_RESP = 4008,
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_REQ = 3007,
   /*
-   * Mesh: 发送 Answer
+   * Negotiate 信令响应，ext_num: ICE是否重启（0-不重启，1-重启）
    */
-  RTC__EVENT_TYPE__EVENT_MESH_ANSWER_SEND = 4009,
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP = 3008,
   /*
-   * Mesh: Answer 信令响应
+   * 收到对方 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
    */
-  RTC__EVENT_TYPE__EVENT_MESH_ANSWER_RESP = 4010,
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_NOTIFY = 3009,
   /*
-   * Mesh: 收到对方 Answer
-   */
-  RTC__EVENT_TYPE__EVENT_MESH_ANSWER_RECV = 4011,
-  /*
-   * Mesh: 收到对方 Offer
-   */
-  RTC__EVENT_TYPE__EVENT_MESH_OFFER_RECV = 4012,
-  /*
-   * Mesh: 协商请求，ext_num: ICE是否重启（0-不重启，1-重启）
-   */
-  RTC__EVENT_TYPE__EVENT_MESH_NEGOTIATE_SEND = 4013,
-  /*
-   * Mesh: 协商响应
-   */
-  RTC__EVENT_TYPE__EVENT_MESH_NEGOTIATE_RESP = 4014,
-  /*
-   * 媒体连接状态
+   * 媒体连接
    */
   /*
    * PeerConnection 状态，ext_num: 状态 (ConnState)
    */
-  RTC__EVENT_TYPE__EVENT_PC_STATE = 5001,
+  RTC__EVENT_TYPE__EVENT_PC_STATE = 4001,
   /*
    * ICE 状态，ext_num: 状态 (ConnState)
    */
-  RTC__EVENT_TYPE__EVENT_ICE_STATE = 5002,
+  RTC__EVENT_TYPE__EVENT_ICE_STATE = 4002,
   /*
    * DataChannel 状态，ext_num: 状态 (1-打开, 2-关闭)
    */
-  RTC__EVENT_TYPE__EVENT_DC_STATE = 5003,
+  RTC__EVENT_TYPE__EVENT_DC_STATE = 4003,
   /*
-   * 已选中 Candidate，ext_json: IP、端口和协议等
+   * 已选中的 Candidate，ext_json: IP、端口和协议等
    */
-  RTC__EVENT_TYPE__EVENT_SELECTED_CANDIDATE = 5004,
+  RTC__EVENT_TYPE__EVENT_SELECTED_CANDIDATE = 4004,
   /*
-   * 媒体首包
+   * 发送 SelectChannel，ext_num: 通道（0=SFU，1=Mesh）
+   */
+  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_REQ = 4005,
+  /*
+   * SelectChannel 信令响应，ext_num: 通道（0=SFU，1=Mesh）
+   */
+  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_RESP = 4006,
+  /*
+   * 收到对方 SelectChannel，ext_num: 通道（0=SFU，1=Mesh）
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_SELECT_CHANNEL = 4007,
+  /*
+   * 已选中的 Channel，ext_num: 通道（0=SFU，1=Mesh）
+   */
+  RTC__EVENT_TYPE__EVENT_SELECTED_CHANNEL = 4008,
+  /*
+   * 媒体数据
    */
   /*
-   * 收到首个音频包
+   * 发送 Muted，ext_json: 详细参数
    */
-  RTC__EVENT_TYPE__EVENT_FIRST_AUDIO_PACKET = 6001,
+  RTC__EVENT_TYPE__EVENT_MUTED_REQ = 5001,
   /*
-   * 收到首个视频包
+   * Muted 信令响应，ext_json: 详细参数
    */
-  RTC__EVENT_TYPE__EVENT_FIRST_VIDEO_PACKET = 6002,
+  RTC__EVENT_TYPE__EVENT_MUTED_RESP = 5002,
+  /*
+   * 发送 Subscribe，ext_json: 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_REQ = 5003,
+  /*
+   * Subscribe 信令响应，ext_json: 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_RESP = 5004,
+  /*
+   * 已添加媒体轨道，ext_num: 轨道数量，ext_json 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_ADDED_TRACK_NOTIFY = 5005,
+  /*
+   * 已移除媒体轨道，ext_num: 轨道数量，ext_json 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_NOTIFY = 5006,
+  /*
+   * 收到首个音频包，ext_num: RTP 时间戳
+   */
+  RTC__EVENT_TYPE__EVENT_FIRST_AUDIO_PACKET = 5007,
+  /*
+   * 收到首个视频包，ext_num: RTP 时间戳
+   */
+  RTC__EVENT_TYPE__EVENT_FIRST_VIDEO_PACKET = 5008,
   /*
    * 对方媒体就绪 (非静音/黑帧，UI 切换)
    */
-  RTC__EVENT_TYPE__EVENT_REMOTE_MEDIA_READY = 6003,
+  RTC__EVENT_TYPE__EVENT_REMOTE_MEDIA_READY = 5009,
   /*
    * 呼叫相关（业务事件）
    */
@@ -609,7 +634,7 @@ typedef enum {
   RTC__SIGNAL_REQUEST__MESSAGE_VAD = 14,
   RTC__SIGNAL_REQUEST__MESSAGE_SRTP_KEY = 15,
   RTC__SIGNAL_REQUEST__MESSAGE_NODE_RTTS = 16,
-  RTC__SIGNAL_REQUEST__MESSAGE_MUTE = 17,
+  RTC__SIGNAL_REQUEST__MESSAGE_MUTED = 17,
   RTC__SIGNAL_REQUEST__MESSAGE_STATS_LOG = 18,
   RTC__SIGNAL_REQUEST__MESSAGE_SELECT_CHANNEL = 20,
   RTC__SIGNAL_REQUEST__MESSAGE_UPLOAD = 21,
@@ -667,13 +692,13 @@ struct  Rtc__SignalRequest
      */
     Rtc__Options *join;
     /*
-     * 客户端离开房间，正常退出务必调用，避免服务端保留媒体通道25秒
+     * 客户端离开房间，正常退出务必调用，避免服务端保留媒体连接25秒
      */
     Rtc__Leave *leave;
     /*
      * 上报静音/空帧状态
      */
-    Rtc__Mute *mute;
+    Rtc__Muted *muted;
     /*
      * 上报节点 RTT
      */
@@ -729,10 +754,10 @@ typedef enum {
   RTC__SIGNAL_RESPONSE__MESSAGE__NOT_SET = 0,
   RTC__SIGNAL_RESPONSE__MESSAGE_OFFER = 2,
   RTC__SIGNAL_RESPONSE__MESSAGE_CANDIDATE = 3,
-  RTC__SIGNAL_RESPONSE__MESSAGE_ADD_TRACK = 4,
-  RTC__SIGNAL_RESPONSE__MESSAGE_REMOVE_TRACK = 5,
+  RTC__SIGNAL_RESPONSE__MESSAGE_ADDED_TRACK = 4,
+  RTC__SIGNAL_RESPONSE__MESSAGE_REMOVED_TRACK = 5,
   RTC__SIGNAL_RESPONSE__MESSAGE_JOINED = 6,
-  RTC__SIGNAL_RESPONSE__MESSAGE_LEAVED = 7,
+  RTC__SIGNAL_RESPONSE__MESSAGE_LEFT = 7,
   RTC__SIGNAL_RESPONSE__MESSAGE_STATE = 8,
   RTC__SIGNAL_RESPONSE__MESSAGE_ADDR = 9,
   RTC__SIGNAL_RESPONSE__MESSAGE_PONG = 10,
@@ -796,7 +821,7 @@ struct  Rtc__SignalResponse
     /*
      * 服务端通知房间中所有人：某人发布 Track
      */
-    Rtc__AddTrack *add_track;
+    Rtc__AddedTrack *added_track;
     /*
      * Mesh 对方 Answer
      */
@@ -820,7 +845,7 @@ struct  Rtc__SignalResponse
     /*
      * 服务端通知房间中所有人：某个人离开了
      */
-    Rtc__Leaved *leaved;
+    Rtc__Left *left;
     /*
      * 节点信息列表
      */
@@ -834,9 +859,9 @@ struct  Rtc__SignalResponse
      */
     Rtc__Pong *pong;
     /*
-     * 服务端通知房间中所有人：某人取消发布 Track
+     * 通知房间中所有人：某人取消发布 Track
      */
-    Rtc__RemoveTrack *remove_track;
+    Rtc__RemovedTrack *removed_track;
     /*
      * 服务端回应客户端的请求
      */
@@ -854,7 +879,7 @@ struct  Rtc__SignalResponse
      */
     Rtc__Vad *vad;
     /*
-     * 服务端媒体通道连接状态
+     * 服务端媒体连接状态
      */
     Rtc__ConnState state;
     /*
@@ -1039,7 +1064,7 @@ struct  Rtc__Subscribe
 /*
  * 告诉房间中的所有人：某人发布 Track
  */
-struct  Rtc__AddTrack
+struct  Rtc__AddedTrack
 {
   ProtobufCMessage base;
   /*
@@ -1048,8 +1073,8 @@ struct  Rtc__AddTrack
   size_t n_tracks;
   Rtc__TrackInfo **tracks;
 };
-#define RTC__ADD_TRACK__INIT \
- { PROTOBUF_C_MESSAGE_INIT (&rtc__add_track__descriptor) \
+#define RTC__ADDED_TRACK__INIT \
+ { PROTOBUF_C_MESSAGE_INIT (&rtc__added_track__descriptor) \
 , 0,NULL }
 
 
@@ -1090,9 +1115,9 @@ struct  Rtc__TrackInfo
 
 
 /*
- * 告诉房间中的所有人：取消发布 Track
+ * 取消发布 Track
  */
-struct  Rtc__RemoveTrack
+struct  Rtc__RemovedTrack
 {
   ProtobufCMessage base;
   /*
@@ -1101,8 +1126,8 @@ struct  Rtc__RemoveTrack
   size_t n_tracks;
   char **tracks;
 };
-#define RTC__REMOVE_TRACK__INIT \
- { PROTOBUF_C_MESSAGE_INIT (&rtc__remove_track__descriptor) \
+#define RTC__REMOVED_TRACK__INIT \
+ { PROTOBUF_C_MESSAGE_INIT (&rtc__removed_track__descriptor) \
 , 0,NULL }
 
 
@@ -1252,7 +1277,7 @@ struct  Rtc__Joined
 /*
  * 客户端离开了房间
  */
-struct  Rtc__Leaved
+struct  Rtc__Left
 {
   ProtobufCMessage base;
   /*
@@ -1264,9 +1289,9 @@ struct  Rtc__Leaved
    */
   Rtc__CloseReason reason;
 };
-#define RTC__LEAVED__INIT \
- { PROTOBUF_C_MESSAGE_INIT (&rtc__leaved__descriptor) \
-, (char *)protobuf_c_empty_string, RTC__CLOSE_REASON__REASON_USER_LEAVE }
+#define RTC__LEFT__INIT \
+ { PROTOBUF_C_MESSAGE_INIT (&rtc__left__descriptor) \
+, (char *)protobuf_c_empty_string, RTC__CLOSE_REASON__USER_LEAVE }
 
 
 /*
@@ -1382,7 +1407,7 @@ struct  Rtc__Volume
 typedef enum {
   RTC__BROADCAST__MESSAGE__NOT_SET = 0,
   RTC__BROADCAST__MESSAGE_DATA = 3,
-  RTC__BROADCAST__MESSAGE_MUTE = 4
+  RTC__BROADCAST__MESSAGE_MUTED = 4
     PROTOBUF_C__FORCE_ENUM_TO_BE_INT_SIZE(RTC__BROADCAST__MESSAGE__CASE)
 } Rtc__Broadcast__MessageCase;
 
@@ -1415,7 +1440,7 @@ struct  Rtc__Broadcast
     /*
      * 静音/空帧状态
      */
-    Rtc__Mute *mute;
+    Rtc__Muted *muted;
   };
 };
 #define RTC__BROADCAST__INIT \
@@ -1423,40 +1448,40 @@ struct  Rtc__Broadcast
 , (char *)protobuf_c_empty_string, 0,NULL, 0,NULL, RTC__BROADCAST__MESSAGE__NOT_SET, { {0} } }
 
 
-struct  Rtc__Mute__Media
+struct  Rtc__Muted__Media
 {
   ProtobufCMessage base;
   /*
    * 是否静音/空帧，true 表示静音/空帧，false 表示取消静音/空帧
    */
-  protobuf_c_boolean mute;
+  protobuf_c_boolean muted;
   /*
    * 时间戳，对应 RTP 包的 timestamp
    */
   uint32_t timestamp;
 };
-#define RTC__MUTE__MEDIA__INIT \
- { PROTOBUF_C_MESSAGE_INIT (&rtc__mute__media__descriptor) \
+#define RTC__MUTED__MEDIA__INIT \
+ { PROTOBUF_C_MESSAGE_INIT (&rtc__muted__media__descriptor) \
 , 0, 0 }
 
 
 /*
  * 静音/空帧状态
  */
-struct  Rtc__Mute
+struct  Rtc__Muted
 {
   ProtobufCMessage base;
   /*
    * 音频静音
    */
-  Rtc__Mute__Media *audio;
+  Rtc__Muted__Media *audio;
   /*
    * 视频空帧
    */
-  Rtc__Mute__Media *video;
+  Rtc__Muted__Media *video;
 };
-#define RTC__MUTE__INIT \
- { PROTOBUF_C_MESSAGE_INIT (&rtc__mute__descriptor) \
+#define RTC__MUTED__INIT \
+ { PROTOBUF_C_MESSAGE_INIT (&rtc__muted__descriptor) \
 , NULL, NULL }
 
 
@@ -1499,7 +1524,7 @@ struct  Rtc__PeerInfo
   /*
    * 静音/空帧状态
    */
-  Rtc__Mute *mute;
+  Rtc__Muted *muted;
   /*
    * 客户端信令连接地址（IP:PORT）
    */
@@ -1551,7 +1576,7 @@ struct  Rtc__SrtpKey
 };
 #define RTC__SRTP_KEY__INIT \
  { PROTOBUF_C_MESSAGE_INIT (&rtc__srtp_key__descriptor) \
-, RTC__SRTP_PROFILE__UNKNOWN, {0,NULL} }
+, RTC__SRTP_PROFILE__ENCRYPTION_UNKNOWN, {0,NULL} }
 
 
 /*
@@ -1698,7 +1723,7 @@ struct  Rtc__StatsLog
    */
   uint32_t signal_rtt;
   /*
-   * 媒体传输协议 (如 UDP/TCP)
+   * 媒体连接传输协议 (如 UDP/TCP)
    */
   Rtc__Protocol protocol;
   /*
@@ -1722,7 +1747,7 @@ struct  Rtc__StatsLog
    */
   uint32_t media_port;
   /*
-   * 媒体通道往返时间平均值 (Media RTT)，单位：毫秒
+   * 媒体连接往返时间平均值 (Media RTT)，单位：毫秒
    */
   uint32_t media_rtt;
   /*
@@ -1878,7 +1903,7 @@ struct  Rtc__EventLog
    */
   int64_t event_time;
   /*
-   * 事件错误码，0-成功, 非0为具体错误码
+   * 事件错误码，0或200-成功, 其他值为错误码
    */
   int32_t err_code;
   /*
@@ -2053,24 +2078,24 @@ Rtc__Subscribe *
 void   rtc__subscribe__free_unpacked
                      (Rtc__Subscribe *message,
                       ProtobufCAllocator *allocator);
-/* Rtc__AddTrack methods */
-void   rtc__add_track__init
-                     (Rtc__AddTrack         *message);
-size_t rtc__add_track__get_packed_size
-                     (const Rtc__AddTrack   *message);
-size_t rtc__add_track__pack
-                     (const Rtc__AddTrack   *message,
+/* Rtc__AddedTrack methods */
+void   rtc__added_track__init
+                     (Rtc__AddedTrack         *message);
+size_t rtc__added_track__get_packed_size
+                     (const Rtc__AddedTrack   *message);
+size_t rtc__added_track__pack
+                     (const Rtc__AddedTrack   *message,
                       uint8_t             *out);
-size_t rtc__add_track__pack_to_buffer
-                     (const Rtc__AddTrack   *message,
+size_t rtc__added_track__pack_to_buffer
+                     (const Rtc__AddedTrack   *message,
                       ProtobufCBuffer     *buffer);
-Rtc__AddTrack *
-       rtc__add_track__unpack
+Rtc__AddedTrack *
+       rtc__added_track__unpack
                      (ProtobufCAllocator  *allocator,
                       size_t               len,
                       const uint8_t       *data);
-void   rtc__add_track__free_unpacked
-                     (Rtc__AddTrack *message,
+void   rtc__added_track__free_unpacked
+                     (Rtc__AddedTrack *message,
                       ProtobufCAllocator *allocator);
 /* Rtc__TrackInfo methods */
 void   rtc__track_info__init
@@ -2091,24 +2116,24 @@ Rtc__TrackInfo *
 void   rtc__track_info__free_unpacked
                      (Rtc__TrackInfo *message,
                       ProtobufCAllocator *allocator);
-/* Rtc__RemoveTrack methods */
-void   rtc__remove_track__init
-                     (Rtc__RemoveTrack         *message);
-size_t rtc__remove_track__get_packed_size
-                     (const Rtc__RemoveTrack   *message);
-size_t rtc__remove_track__pack
-                     (const Rtc__RemoveTrack   *message,
+/* Rtc__RemovedTrack methods */
+void   rtc__removed_track__init
+                     (Rtc__RemovedTrack         *message);
+size_t rtc__removed_track__get_packed_size
+                     (const Rtc__RemovedTrack   *message);
+size_t rtc__removed_track__pack
+                     (const Rtc__RemovedTrack   *message,
                       uint8_t             *out);
-size_t rtc__remove_track__pack_to_buffer
-                     (const Rtc__RemoveTrack   *message,
+size_t rtc__removed_track__pack_to_buffer
+                     (const Rtc__RemovedTrack   *message,
                       ProtobufCBuffer     *buffer);
-Rtc__RemoveTrack *
-       rtc__remove_track__unpack
+Rtc__RemovedTrack *
+       rtc__removed_track__unpack
                      (ProtobufCAllocator  *allocator,
                       size_t               len,
                       const uint8_t       *data);
-void   rtc__remove_track__free_unpacked
-                     (Rtc__RemoveTrack *message,
+void   rtc__removed_track__free_unpacked
+                     (Rtc__RemovedTrack *message,
                       ProtobufCAllocator *allocator);
 /* Rtc__State methods */
 void   rtc__state__init
@@ -2205,24 +2230,24 @@ Rtc__Joined *
 void   rtc__joined__free_unpacked
                      (Rtc__Joined *message,
                       ProtobufCAllocator *allocator);
-/* Rtc__Leaved methods */
-void   rtc__leaved__init
-                     (Rtc__Leaved         *message);
-size_t rtc__leaved__get_packed_size
-                     (const Rtc__Leaved   *message);
-size_t rtc__leaved__pack
-                     (const Rtc__Leaved   *message,
+/* Rtc__Left methods */
+void   rtc__left__init
+                     (Rtc__Left         *message);
+size_t rtc__left__get_packed_size
+                     (const Rtc__Left   *message);
+size_t rtc__left__pack
+                     (const Rtc__Left   *message,
                       uint8_t             *out);
-size_t rtc__leaved__pack_to_buffer
-                     (const Rtc__Leaved   *message,
+size_t rtc__left__pack_to_buffer
+                     (const Rtc__Left   *message,
                       ProtobufCBuffer     *buffer);
-Rtc__Leaved *
-       rtc__leaved__unpack
+Rtc__Left *
+       rtc__left__unpack
                      (ProtobufCAllocator  *allocator,
                       size_t               len,
                       const uint8_t       *data);
-void   rtc__leaved__free_unpacked
-                     (Rtc__Leaved *message,
+void   rtc__left__free_unpacked
+                     (Rtc__Left *message,
                       ProtobufCAllocator *allocator);
 /* Rtc__Leave methods */
 void   rtc__leave__init
@@ -2357,27 +2382,27 @@ Rtc__Broadcast *
 void   rtc__broadcast__free_unpacked
                      (Rtc__Broadcast *message,
                       ProtobufCAllocator *allocator);
-/* Rtc__Mute__Media methods */
-void   rtc__mute__media__init
-                     (Rtc__Mute__Media         *message);
-/* Rtc__Mute methods */
-void   rtc__mute__init
-                     (Rtc__Mute         *message);
-size_t rtc__mute__get_packed_size
-                     (const Rtc__Mute   *message);
-size_t rtc__mute__pack
-                     (const Rtc__Mute   *message,
+/* Rtc__Muted__Media methods */
+void   rtc__muted__media__init
+                     (Rtc__Muted__Media         *message);
+/* Rtc__Muted methods */
+void   rtc__muted__init
+                     (Rtc__Muted         *message);
+size_t rtc__muted__get_packed_size
+                     (const Rtc__Muted   *message);
+size_t rtc__muted__pack
+                     (const Rtc__Muted   *message,
                       uint8_t             *out);
-size_t rtc__mute__pack_to_buffer
-                     (const Rtc__Mute   *message,
+size_t rtc__muted__pack_to_buffer
+                     (const Rtc__Muted   *message,
                       ProtobufCBuffer     *buffer);
-Rtc__Mute *
-       rtc__mute__unpack
+Rtc__Muted *
+       rtc__muted__unpack
                      (ProtobufCAllocator  *allocator,
                       size_t               len,
                       const uint8_t       *data);
-void   rtc__mute__free_unpacked
-                     (Rtc__Mute *message,
+void   rtc__muted__free_unpacked
+                     (Rtc__Muted *message,
                       ProtobufCAllocator *allocator);
 /* Rtc__PeerInfo methods */
 void   rtc__peer_info__init
@@ -2563,14 +2588,14 @@ typedef void (*Rtc__Subscribe__Options_Closure)
 typedef void (*Rtc__Subscribe_Closure)
                  (const Rtc__Subscribe *message,
                   void *closure_data);
-typedef void (*Rtc__AddTrack_Closure)
-                 (const Rtc__AddTrack *message,
+typedef void (*Rtc__AddedTrack_Closure)
+                 (const Rtc__AddedTrack *message,
                   void *closure_data);
 typedef void (*Rtc__TrackInfo_Closure)
                  (const Rtc__TrackInfo *message,
                   void *closure_data);
-typedef void (*Rtc__RemoveTrack_Closure)
-                 (const Rtc__RemoveTrack *message,
+typedef void (*Rtc__RemovedTrack_Closure)
+                 (const Rtc__RemovedTrack *message,
                   void *closure_data);
 typedef void (*Rtc__State_Closure)
                  (const Rtc__State *message,
@@ -2587,8 +2612,8 @@ typedef void (*Rtc__Location_Closure)
 typedef void (*Rtc__Joined_Closure)
                  (const Rtc__Joined *message,
                   void *closure_data);
-typedef void (*Rtc__Leaved_Closure)
-                 (const Rtc__Leaved *message,
+typedef void (*Rtc__Left_Closure)
+                 (const Rtc__Left *message,
                   void *closure_data);
 typedef void (*Rtc__Leave_Closure)
                  (const Rtc__Leave *message,
@@ -2611,11 +2636,11 @@ typedef void (*Rtc__Volume_Closure)
 typedef void (*Rtc__Broadcast_Closure)
                  (const Rtc__Broadcast *message,
                   void *closure_data);
-typedef void (*Rtc__Mute__Media_Closure)
-                 (const Rtc__Mute__Media *message,
+typedef void (*Rtc__Muted__Media_Closure)
+                 (const Rtc__Muted__Media *message,
                   void *closure_data);
-typedef void (*Rtc__Mute_Closure)
-                 (const Rtc__Mute *message,
+typedef void (*Rtc__Muted_Closure)
+                 (const Rtc__Muted *message,
                   void *closure_data);
 typedef void (*Rtc__PeerInfo_Closure)
                  (const Rtc__PeerInfo *message,
@@ -2672,15 +2697,15 @@ extern const ProtobufCMessageDescriptor rtc__session_description__descriptor;
 extern const ProtobufCMessageDescriptor rtc__subscribe__descriptor;
 extern const ProtobufCMessageDescriptor rtc__subscribe__media__descriptor;
 extern const ProtobufCMessageDescriptor rtc__subscribe__options__descriptor;
-extern const ProtobufCMessageDescriptor rtc__add_track__descriptor;
+extern const ProtobufCMessageDescriptor rtc__added_track__descriptor;
 extern const ProtobufCMessageDescriptor rtc__track_info__descriptor;
-extern const ProtobufCMessageDescriptor rtc__remove_track__descriptor;
+extern const ProtobufCMessageDescriptor rtc__removed_track__descriptor;
 extern const ProtobufCMessageDescriptor rtc__state__descriptor;
 extern const ProtobufCMessageDescriptor rtc__states__descriptor;
 extern const ProtobufCMessageDescriptor rtc__options__descriptor;
 extern const ProtobufCMessageDescriptor rtc__location__descriptor;
 extern const ProtobufCMessageDescriptor rtc__joined__descriptor;
-extern const ProtobufCMessageDescriptor rtc__leaved__descriptor;
+extern const ProtobufCMessageDescriptor rtc__left__descriptor;
 extern const ProtobufCMessageDescriptor rtc__leave__descriptor;
 extern const ProtobufCMessageDescriptor rtc__ping__descriptor;
 extern const ProtobufCMessageDescriptor rtc__pong__descriptor;
@@ -2688,8 +2713,8 @@ extern const ProtobufCMessageDescriptor rtc__response__descriptor;
 extern const ProtobufCMessageDescriptor rtc__vad__descriptor;
 extern const ProtobufCMessageDescriptor rtc__volume__descriptor;
 extern const ProtobufCMessageDescriptor rtc__broadcast__descriptor;
-extern const ProtobufCMessageDescriptor rtc__mute__descriptor;
-extern const ProtobufCMessageDescriptor rtc__mute__media__descriptor;
+extern const ProtobufCMessageDescriptor rtc__muted__descriptor;
+extern const ProtobufCMessageDescriptor rtc__muted__media__descriptor;
 extern const ProtobufCMessageDescriptor rtc__peer_info__descriptor;
 extern const ProtobufCMessageDescriptor rtc__srtp_key__descriptor;
 extern const ProtobufCMessageDescriptor rtc__node_list__descriptor;
