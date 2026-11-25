@@ -43,6 +43,9 @@ public:
     using on_error_fn_t = std::function<void(Error error)>;
     using on_recv_fn_t = std::function<void(std::string data, bool binary)>;
     using on_cert_verify_fn_t = std::function<bool(void *ssl_ctx)>;
+    // send 异步完成：ok=true 表示含该次全部数据的数据报均已通过 sendmsg() 交给本机内核。
+    // 若传入则恰好调用一次；可能在 QUIC loop 线程，同步拒绝时在调用线程。
+    using on_send_done_fn_t = std::function<void(bool ok)>;
 
     QuicSocket();
     ~QuicSocket();
@@ -72,10 +75,12 @@ public:
 
     bool isLoopThread() const noexcept;
 
-    bool send(const std::string& data, bool binary) {
-        return send(data.data(), data.size(), binary);
+    bool send(const std::string& data, bool binary,
+              on_send_done_fn_t&& done = {}) {
+        return send(data.data(), data.size(), binary, std::move(done));
     }
-    bool send(const void *data, size_t len, bool binary);
+    bool send(const void *data, size_t len, bool binary,
+              on_send_done_fn_t&& done = {});
 
     bool isRunning() const noexcept;
     State readyState() const noexcept;

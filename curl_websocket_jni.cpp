@@ -3,17 +3,33 @@
 #include <jni.h>
 
 #include <android/log.h>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "WebSocket.h"
 #include "Cert.h"
+#include "Log.hpp"
+#include "WebSocket.h"
 #include "jmi.CurlWebSocketClient.hpp"
 
+#define TAG "curl.ws"
+
 namespace {
+
+void logSendDone(bool ok, bool binary, size_t len,
+                 std::chrono::steady_clock::time_point t0) {
+    using namespace std::chrono;
+    using namespace std::chrono_literals;
+    const auto elapsed = steady_clock::now() - t0;
+    if (elapsed <= 1ms) {
+        return;
+    }
+    DBG("sendDone. ok=%d binary=%d len=%zu cost_ms=%.3f", ok ? 1 : 0,
+        binary ? 1 : 0, len, static_cast<double>(elapsed / 1.0ms));
+}
 
 constexpr const char *kTag = "CurlWebSocket";
 
@@ -192,7 +208,15 @@ CURLWS_JNI(jboolean, nativeSend, jlong handle, jbyteArray data, jint offset, jin
 
     std::vector<char> payload(static_cast<size_t>(length));
     env->GetByteArrayRegion(data, offset, length, reinterpret_cast<jbyte *>(payload.data()));
-    return native_ws->ws->send(payload.data(), payload.size(), binary == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+    const auto t0 = std::chrono::steady_clock::now();
+    const size_t len = payload.size();
+    const bool is_binary = binary == JNI_TRUE;
+    return native_ws->ws->send(payload.data(), len, is_binary,
+                               [t0, len, is_binary](bool ok) {
+                                   logSendDone(ok, is_binary, len, t0);
+                               })
+               ? JNI_TRUE
+               : JNI_FALSE;
 }
 
 CURLWS_JNI(jint, nativeReadyState, jlong handle) {

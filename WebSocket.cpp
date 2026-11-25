@@ -6,8 +6,10 @@
 #if __has_include(<curl/curl.h>)
 
 #include <atomic>
+#include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -113,7 +115,30 @@ public:
         std::vector<char> payload;
         bool binary = false;
         bool close_frame = false;
+        on_send_done_fn_t done;
     };
+
+    static void invokeSendDone(SendItem& item, bool ok) {
+        if (item.done) {
+            auto cb = std::move(item.done);
+            cb(ok);
+        }
+    }
+
+    // 停接发送并移出队列；调用方须在 send_mutex / lifecycle_mutex 外调 failSends。
+    deque<SendItem> takePendingSends() {
+        lock_guard lock(send_mutex);
+        send_accepting = false;
+        deque<SendItem> pending;
+        pending.swap(sendq);
+        return pending;
+    }
+
+    static void failSends(deque<SendItem>& pending) {
+        for (auto& item : pending) {
+            invokeSendDone(item, false);
+        }
+    }
 
     struct UserData {
         WebSocket::Private *self;
@@ -170,7 +195,21 @@ public:
     std::mutex send_mutex;
     std::mutex lifecycle_mutex;
     std::deque<SendItem> sendq;
+    // 由 send_mutex 保护：close/停机后拒绝用户 send 入队，与清队同锁避免漏回调。
+    bool send_accepting = false;
     WakePipe wake_pipe;
+
+    // 同一次同步 close：抢到 worker 的 leader join 并收尾，其余 waiter 等到 finished。
+    // 由 lifecycle_mutex 保护指针；job 内部用 mu/cv。允许 worker 上 closeAsync。
+    struct SyncCloseJob {
+        std::mutex mu;
+        std::condition_variable cv;
+        bool finished = false;
+        std::thread::id closer_id;
+        std::thread::id worker_id;
+        std::thread worker;
+    };
+    std::shared_ptr<SyncCloseJob> sync_close_job;
 
     on_open_fn_t on_open;
     on_close_fn_t on_close;
@@ -420,9 +459,32 @@ public:
             ? CURLWS_CLOSE
             : (item.binary ? CURLWS_BINARY : CURLWS_TEXT);
 
+        // 空 payload 也发一帧（合法空 text/binary/close），避免未写网却回报成功。
+        auto writeOnce = [&](const char *ptr, size_t len, size_t& sent) {
+            return curl_ws_send(e, ptr, len, &sent, 0, flags);
+        };
+
+        if (item.payload.empty()) {
+            size_t sent = 0;
+            const auto rc = writeOnce("", 0, sent);
+            if (rc == CURLE_OK) {
+                return true;
+            }
+            if (rc == CURLE_AGAIN || rc == CURLE_SEND_ERROR) {
+                return false;
+            }
+            fireError(Error{
+                .curlCode = static_cast<int>(rc),
+                .httpCode = handshakeHttpCode(e),
+                .detail = curl_easy_strerror(rc),
+            });
+            fatal = true;
+            return false;
+        }
+
         while (!item.payload.empty()) {
             size_t sent = 0;
-            const auto rc = curl_ws_send(e, item.payload.data(), item.payload.size(), &sent, 0, flags);
+            const auto rc = writeOnce(item.payload.data(), item.payload.size(), sent);
             if (sent > 0) {
                 item.payload.erase(item.payload.begin(),
                                    item.payload.begin() + static_cast<std::ptrdiff_t>(sent));
@@ -454,7 +516,7 @@ public:
         while (true) {
             SendItem item;
             {
-                std::lock_guard<std::mutex> lock(send_mutex);
+                lock_guard lock(send_mutex);
                 if (sendq.empty()) {
                     break;
                 }
@@ -463,14 +525,22 @@ public:
             }
             bool fatal = false;
             if (!sendDirect(e, item, fatal)) {
-                std::lock_guard<std::mutex> lock(send_mutex);
-                sendq.push_front(std::move(item));
                 if (fatal) {
+                    // fatal：回调失败后丢弃，不再入队，避免退出前二次误发。
+                    invokeSendDone(item, false);
                     abort.store(true);
+                    wakeWorker();
+                    break;
+                }
+                // 瞬时失败不回调，随 item 重入队后再等最终结果。
+                {
+                    lock_guard lock(send_mutex);
+                    sendq.push_front(std::move(item));
                 }
                 wakeWorker();
                 break;
             }
+            invokeSendDone(item, true);
         }
     }
 
@@ -495,10 +565,13 @@ public:
         sendq.push_back(std::move(item));
     }
 
+    // 须持 lifecycle_mutex：首次关闭请求固定 code/reason，后续 close/closeAsync 不改写。
     void requestClose(WebSocket::CloseCode code, const std::string& reason) {
-        local_close_requested = true;
-        local_close_code = code;
-        local_close_reason = reason;
+        if (!local_close_requested) {
+            local_close_code = code;
+            local_close_reason = reason;
+            local_close_requested = true;
+        }
 
         const auto current = state.load();
         if (current == WebSocket::State::Closed) {
@@ -510,33 +583,84 @@ public:
                 queueCloseFrame(local_close_code, local_close_reason);
             }
         }
-        abort.store(true);
+        // 先停接用户 send（close frame 已入队），再 abort worker。
+        {
+            lock_guard lock(send_mutex);
+            send_accepting = false;
+        }
+        abort.store(true, memory_order::release);
         wakeWorker();
     }
 
+    // 在同一临界区读取退出标志和首次关闭参数。
+    bool copyLocalClose(WebSocket::CloseCode& code, std::string& reason, bool& aborted) {
+        lock_guard lock(lifecycle_mutex);
+        aborted = abort.load(memory_order::acquire);
+        if (!local_close_requested) {
+            return false;
+        }
+        code = local_close_code;
+        reason = local_close_reason;
+        return true;
+    }
+
     void closeAsync(WebSocket::CloseCode code, const std::string& reason) {
-        std::lock_guard<std::mutex> lock(lifecycle_mutex);
+        lock_guard lock(lifecycle_mutex);
         requestClose(code, reason);
     }
 
     void close(WebSocket::CloseCode code, const std::string& reason) {
-        std::lock_guard<std::mutex> lock(lifecycle_mutex);
+        unique_lock life_lock(lifecycle_mutex);
 
         requestClose(code, reason);
-        joinThreadLocked();
 
-        {
-            std::lock_guard<std::mutex> lock(send_mutex);
-            sendq.clear();
+        const auto caller_id = this_thread::get_id();
+        auto job = sync_close_job;
+        if (job) {
+            // 回调重入时不能等待自身收尾，也不能让 worker 等待 join 它的线程。
+            if (caller_id == job->closer_id || caller_id == job->worker_id) {
+                return;
+            }
+            life_lock.unlock();
+            unique_lock job_lock(job->mu);
+            job->cv.wait(job_lock, [&] { return job->finished; });
+            return;
+        }
+        if (caller_id == thread.get_id()) {
+            return;
         }
 
-        easy.store(nullptr, std::memory_order_release);
+        job = make_shared<SyncCloseJob>();
+        job->closer_id = caller_id;
+        job->worker_id = thread.get_id();
+        job->worker = std::move(thread);
+        sync_close_job = job;
+        const auto close_code = local_close_code;
+        const auto close_reason = local_close_reason;
+        life_lock.unlock();
+
+        if (job->worker.joinable()) {
+            job->worker.join();
+        }
+        auto pending = takePendingSends();
+        failSends(pending);
+        easy.store(nullptr, memory_order::release);
         running.store(false);
-        // Worker clears running before join returns; local close must still deliver on_close.
-        if (!close_called && !error_reported.load(std::memory_order_acquire)) {
-            fireClose(code, reason, false);
-        }
         state.store(WebSocket::State::Closed);
+
+        // 回调可重入关闭；保留 job，直到通知完成再让其他调用方返回。
+        if (!close_called && !error_reported.load(memory_order::acquire)) {
+            fireClose(close_code, close_reason, false);
+        }
+
+        life_lock.lock();
+        {
+            lock_guard job_lock(job->mu);
+            job->finished = true;
+        }
+        sync_close_job.reset();
+        life_lock.unlock();
+        job->cv.notify_all();
     }
 };
 
@@ -569,13 +693,25 @@ bool WebSocket::open(const OpenOptions& options) {
     d->local_close_reason.clear();
     d->open_notified.store(false);
     d->error_reported.store(false);
+    // 上一轮残留发送项先失败回调，再重新接受入队（勿 clear 吞掉 done）。
+    {
+        auto pending = d->takePendingSends();
+        Private::failSends(pending);
+        lock_guard lock(d->send_mutex);
+        d->send_accepting = true;
+    }
     d->running.store(true);
     d->state.store(WebSocket::State::Connecting);
 
     auto sni_host = options.sni_host;
     d->thread = std::thread([this, sni_host] {
+        auto failExitPending = [this] {
+            auto pending = d->takePendingSends();
+            Private::failSends(pending);
+        };
         CURL *easy = curl_easy_init();
         if (!easy) {
+            failExitPending();
             d->running.store(false);
             d->state.store(WebSocket::State::Closed);
             d->fireError(Error{
@@ -620,6 +756,7 @@ bool WebSocket::open(const OpenOptions& options) {
 
         CURLM *multi = curl_multi_init();
         if (!multi) {
+            failExitPending();
             d->running.store(false);
             d->state.store(WebSocket::State::Closed);
             d->easy.store(nullptr, std::memory_order_release);
@@ -642,6 +779,7 @@ bool WebSocket::open(const OpenOptions& options) {
         if (mc != CURLM_OK) {
             d->multi.store(nullptr, std::memory_order_release);
             curl_multi_cleanup(multi);
+            failExitPending();
             d->running.store(false);
             d->state.store(WebSocket::State::Closed);
             d->easy.store(nullptr, std::memory_order_release);
@@ -729,6 +867,8 @@ bool WebSocket::open(const OpenOptions& options) {
         }
 
         d->flushSendQueue(easy);
+        // 所有退出路径统一：停接收入队、移出残留项并在锁外失败回调。
+        failExitPending();
 
         if (http_code == 0) {
             http_code = d->handshakeHttpCode(easy);
@@ -741,15 +881,20 @@ bool WebSocket::open(const OpenOptions& options) {
         d->easy.store(nullptr, std::memory_order_release);
         d->running.store(false);
 
-        if (!d->abort.load() && rc != CURLE_OK) {
+        bool aborted = false;
+        CloseCode local_code = CloseCode::Normal;
+        string local_reason;
+        const bool local_req = d->copyLocalClose(local_code, local_reason, aborted);
+
+        if (!local_req && !aborted && rc != CURLE_OK) {
             d->fireError(Error{
                 .curlCode = static_cast<int>(rc),
                 .httpCode = http_code,
                 .detail = curl_easy_strerror(rc),
             });
         } else if (!d->close_called && !d->error_reported.load()) {
-            if (d->local_close_requested) {
-                d->fireClose(d->local_close_code, d->local_close_reason, false);
+            if (local_req) {
+                d->fireClose(local_code, local_reason, false);
             } else if (!d->open_notified.load(std::memory_order_acquire)) {
                 // Never reached WebSocket open (e.g. transfer ended without 101).
                 // Defensive: do not misreport as Normal close.
@@ -799,25 +944,36 @@ void WebSocket::closeAsync(CloseCode code, const std::string& reason) {
     }
 }
 
-bool WebSocket::send(const void *data, size_t len, bool binary) {
+bool WebSocket::send(const void *data, size_t len, bool binary,
+                     on_send_done_fn_t&& done) {
     if (!data && len) {
-        return false;
-    }
-    if (!d->running.load()) {
+        if (done) {
+            done(false);
+        }
         return false;
     }
 
     {
-        std::lock_guard<std::mutex> lock(d->send_mutex);
-        Private::SendItem item;
-        item.binary = binary;
-        item.payload.assign(reinterpret_cast<const char *>(data),
-                            reinterpret_cast<const char *>(data) + len);
-        d->sendq.push_back(std::move(item));
+        lock_guard lock(d->send_mutex);
+        // running 与 send_accepting 同锁检查并入队，避免 close 清队后仍入队漏回调。
+        if (!d->running.load(memory_order::acquire) || !d->send_accepting) {
+            // 放锁后再调 done。
+        } else {
+            Private::SendItem item;
+            item.binary = binary;
+            item.payload.assign(reinterpret_cast<const char *>(data),
+                                reinterpret_cast<const char *>(data) + len);
+            item.done = std::move(done);
+            d->sendq.push_back(std::move(item));
+            d->wakeWorker();
+            return true;
+        }
     }
 
-    d->wakeWorker();
-    return true;
+    if (done) {
+        done(false);
+    }
+    return false;
 }
 
 void WebSocket::setOnOpen(on_open_fn_t&& cb) { d->on_open = std::move(cb); }
@@ -883,8 +1039,12 @@ void WebSocket::closeAsync(CloseCode code, const std::string& reason)
 {
 }
 
-bool WebSocket::send(const void *data, size_t len, bool binary)
+bool WebSocket::send(const void *data, size_t len, bool binary,
+                     on_send_done_fn_t&& done)
 {
+    if (done) {
+        done(false);
+    }
     return false;
 }
 

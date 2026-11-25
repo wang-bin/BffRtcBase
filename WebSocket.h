@@ -87,6 +87,9 @@ remote – Returns whether or not the closing of the connection was initiated by
     // only — not leaf verification. Return false to abort connect
     // (CURLE_ABORTED_BY_CALLBACK).
     using on_cert_verify_fn_t = std::function<bool(void *ssl_ctx)>;
+    // send 异步完成：ok=true 表示已交给 curl_ws_send 写完，非对端确认。
+    // 若传入则恰好调用一次；可能在工作线程，同步拒绝时在调用线程。
+    using on_send_done_fn_t = std::function<void(bool ok)>;
 
     WebSocket();
     ~WebSocket();
@@ -109,10 +112,12 @@ remote – Returns whether or not the closing of the connection was initiated by
     // Signal shutdown without joining the worker thread (safe from the worker thread).
     void closeAsync(CloseCode code = CloseCode::Normal, const std::string& reason = {});
 
-    bool send(const std::string& data, bool binary) {
-        return send(data.data(), data.size(), binary);
+    bool send(const std::string& data, bool binary,
+              on_send_done_fn_t&& done = {}) {
+        return send(data.data(), data.size(), binary, std::move(done));
     }
-    bool send(const void *data, size_t len, bool binary);
+    bool send(const void *data, size_t len, bool binary,
+              on_send_done_fn_t&& done = {});
 
     bool isRunning() const noexcept;
     State readyState() const noexcept;

@@ -333,16 +333,23 @@ public:
         }
     }
 
-    bool sendRaw(std::span<const uint8_t> bytes) {
+    bool sendRaw(std::span<const uint8_t> bytes,
+                 on_send_done_fn_t&& done = {}) {
         if (!socket || stream_id == quic::kInvalidStream) {
+            if (done) {
+                done(false);
+            }
             return false;
         }
-        return socket->send(bytes, 0, stream_id) == quic::Ok;
+        // quic::Socket::send 在同步拒绝或 loop 处理完成后调用 done。
+        return socket->send(bytes, 0, stream_id, quic::kInvalidConn,
+                            std::move(done)) == quic::Ok;
     }
 
-    bool sendFramed(std::span<const uint8_t> payload) {
+    bool sendFramed(std::span<const uint8_t> payload,
+                    on_send_done_fn_t&& done = {}) {
         auto framed = WrapVarIntPayload(payload);
-        return sendRaw(framed);
+        return sendRaw(framed, std::move(done));
     }
 
     void handleDataFramesLocked() {
@@ -676,18 +683,26 @@ void QuicSocket::closeAsync(int code, const std::string &reason) {
     }
 }
 
-bool QuicSocket::send(const void *data, size_t len, bool /*binary*/) {
+bool QuicSocket::send(const void *data, size_t len, bool /*binary*/,
+                      on_send_done_fn_t&& done) {
     if (d->state.load(std::memory_order_acquire) != State::Open) {
+        if (done) {
+            done(false);
+        }
         return false;
     }
     if (len == 0) {
-        return d->sendFramed({});
+        return d->sendFramed({}, std::move(done));
     }
     if (!data) {
+        if (done) {
+            done(false);
+        }
         return false;
     }
-    return d->sendFramed(std::span<const uint8_t>(
-        static_cast<const uint8_t *>(data), len));
+    return d->sendFramed(
+        std::span<const uint8_t>(static_cast<const uint8_t *>(data), len),
+        std::move(done));
 }
 
 void QuicSocket::setOnOpen(on_open_fn_t &&cb) { d->on_open = std::move(cb); }
