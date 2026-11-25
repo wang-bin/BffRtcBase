@@ -1745,11 +1745,14 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
                 }
             }
             break;
-        case RTC__SIGNAL_RESPONSE__MESSAGE_STATE:
-            LOGD("%s state: %d", prefix.c_str(), static_cast<int>(signalResponse->state));
+        case RTC__SIGNAL_RESPONSE__MESSAGE_PC_STATE:
+            LOGD("%s pcState: %d", prefix.c_str(), static_cast<int>(signalResponse->pc_state));
             if (listener) {
-                listener->onChangedPeerState(signalResponse->state);
+                listener->onChangedPeerState(signalResponse->pc_state);
             }
+            break;
+        case RTC__SIGNAL_RESPONSE__MESSAGE_ICE_STATE:
+            LOGD("%s iceState: %d", prefix.c_str(), static_cast<int>(signalResponse->ice_state));
             break;
         case RTC__SIGNAL_RESPONSE__MESSAGE_STATS:
             LOGD("%s stats: %s", prefix.c_str(), signalResponse->stats ? signalResponse->stats : "");

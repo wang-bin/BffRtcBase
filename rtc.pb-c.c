@@ -1834,7 +1834,7 @@ const ProtobufCMessageDescriptor rtc__signal_request__descriptor =
   (ProtobufCMessageInit) rtc__signal_request__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
-static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[25] =
+static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[26] =
 {
   {
     "id",
@@ -1921,13 +1921,13 @@ static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[25
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
   {
-    "state",
+    "pc_state",
     8,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_ENUM,
     offsetof(Rtc__SignalResponse, message_case),
-    offsetof(Rtc__SignalResponse, state),
-    &rtc__conn_state__descriptor,
+    offsetof(Rtc__SignalResponse, pc_state),
+    &rtc__pc_state__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
@@ -2136,6 +2136,18 @@ static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[25
     0,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
+  {
+    "ice_state",
+    26,
+    PROTOBUF_C_LABEL_NONE,
+    PROTOBUF_C_TYPE_ENUM,
+    offsetof(Rtc__SignalResponse, message_case),
+    offsetof(Rtc__SignalResponse, ice_state),
+    &rtc__ice_state__descriptor,
+    NULL,
+    PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
+    0,NULL,NULL    /* reserved1,reserved2, etc */
+  },
 };
 static const unsigned rtc__signal_response__field_indices_by_name[] = {
   3,   /* field[3] = added_track */
@@ -2148,16 +2160,17 @@ static const unsigned rtc__signal_response__field_indices_by_name[] = {
   21,   /* field[21] = config */
   17,   /* field[17] = config_deprecated */
   24,   /* field[24] = from */
+  25,   /* field[25] = ice_state */
   0,   /* field[0] = id */
   5,   /* field[5] = joined */
   6,   /* field[6] = left */
   15,   /* field[15] = negotiate */
   18,   /* field[18] = node_list */
   1,   /* field[1] = offer */
+  7,   /* field[7] = pc_state */
   9,   /* field[9] = pong */
   4,   /* field[4] = removed_track */
   11,   /* field[11] = response */
-  7,   /* field[7] = state */
   19,   /* field[19] = states */
   10,   /* field[10] = stats */
   16,   /* field[16] = subscribe */
@@ -2167,7 +2180,7 @@ static const unsigned rtc__signal_response__field_indices_by_name[] = {
 static const ProtobufCIntRange rtc__signal_response__number_ranges[1 + 1] =
 {
   { 1, 0 },
-  { 0, 25 }
+  { 0, 26 }
 };
 const ProtobufCMessageDescriptor rtc__signal_response__descriptor =
 {
@@ -2177,7 +2190,7 @@ const ProtobufCMessageDescriptor rtc__signal_response__descriptor =
   "Rtc__SignalResponse",
   "rtc",
   sizeof(Rtc__SignalResponse),
-  25,
+  26,
   rtc__signal_response__field_descriptors,
   rtc__signal_response__field_indices_by_name,
   1,  rtc__signal_response__number_ranges,
@@ -2806,7 +2819,7 @@ static const ProtobufCFieldDescriptor rtc__state__field_descriptors[2] =
     PROTOBUF_C_TYPE_ENUM,
     0,   /* quantifier_offset */
     offsetof(Rtc__State, state),
-    &rtc__conn_state__descriptor,
+    &rtc__pc_state__descriptor,
     NULL,
     0,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
@@ -4803,7 +4816,7 @@ const ProtobufCMessageDescriptor rtc__stats_log__descriptor =
   (ProtobufCMessageInit) rtc__stats_log__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
-static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
+static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[15] =
 {
   {
     "id",
@@ -4830,8 +4843,44 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
   {
-    "app_id",
+    "trace_id",
     3,
+    PROTOBUF_C_LABEL_NONE,
+    PROTOBUF_C_TYPE_INT64,
+    0,   /* quantifier_offset */
+    offsetof(Rtc__EventLog, trace_id),
+    NULL,
+    NULL,
+    0,             /* flags */
+    0,NULL,NULL    /* reserved1,reserved2, etc */
+  },
+  {
+    "msg_id",
+    4,
+    PROTOBUF_C_LABEL_NONE,
+    PROTOBUF_C_TYPE_UINT32,
+    0,   /* quantifier_offset */
+    offsetof(Rtc__EventLog, msg_id),
+    NULL,
+    NULL,
+    0,             /* flags */
+    0,NULL,NULL    /* reserved1,reserved2, etc */
+  },
+  {
+    "node_id",
+    5,
+    PROTOBUF_C_LABEL_NONE,
+    PROTOBUF_C_TYPE_STRING,
+    0,   /* quantifier_offset */
+    offsetof(Rtc__EventLog, node_id),
+    NULL,
+    &protobuf_c_empty_string,
+    0,             /* flags */
+    0,NULL,NULL    /* reserved1,reserved2, etc */
+  },
+  {
+    "app_id",
+    6,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_STRING,
     0,   /* quantifier_offset */
@@ -4843,7 +4892,7 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
   {
     "room_id",
-    4,
+    7,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_STRING,
     0,   /* quantifier_offset */
@@ -4855,7 +4904,7 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
   {
     "peer_id",
-    5,
+    8,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_STRING,
     0,   /* quantifier_offset */
@@ -4867,7 +4916,7 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
   {
     "source",
-    6,
+    9,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_ENUM,
     0,   /* quantifier_offset */
@@ -4879,7 +4928,7 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
   {
     "channel",
-    7,
+    10,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_ENUM,
     0,   /* quantifier_offset */
@@ -4891,7 +4940,7 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
   {
     "event_type",
-    8,
+    11,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_ENUM,
     0,   /* quantifier_offset */
@@ -4903,7 +4952,7 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
   {
     "event_time",
-    9,
+    12,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_INT64,
     0,   /* quantifier_offset */
@@ -4915,7 +4964,7 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
   {
     "err_code",
-    10,
+    13,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_INT32,
     0,   /* quantifier_offset */
@@ -4927,7 +4976,7 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
   {
     "ext_num",
-    11,
+    14,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_INT64,
     0,   /* quantifier_offset */
@@ -4939,7 +4988,7 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
   {
     "ext_json",
-    12,
+    15,
     PROTOBUF_C_LABEL_NONE,
     PROTOBUF_C_TYPE_STRING,
     0,   /* quantifier_offset */
@@ -4951,23 +5000,26 @@ static const ProtobufCFieldDescriptor rtc__event_log__field_descriptors[12] =
   },
 };
 static const unsigned rtc__event_log__field_indices_by_name[] = {
-  2,   /* field[2] = app_id */
-  6,   /* field[6] = channel */
+  5,   /* field[5] = app_id */
+  9,   /* field[9] = channel */
   1,   /* field[1] = create_time */
-  9,   /* field[9] = err_code */
-  8,   /* field[8] = event_time */
-  7,   /* field[7] = event_type */
-  11,   /* field[11] = ext_json */
-  10,   /* field[10] = ext_num */
+  12,   /* field[12] = err_code */
+  11,   /* field[11] = event_time */
+  10,   /* field[10] = event_type */
+  14,   /* field[14] = ext_json */
+  13,   /* field[13] = ext_num */
   0,   /* field[0] = id */
-  4,   /* field[4] = peer_id */
-  3,   /* field[3] = room_id */
-  5,   /* field[5] = source */
+  3,   /* field[3] = msg_id */
+  4,   /* field[4] = node_id */
+  7,   /* field[7] = peer_id */
+  6,   /* field[6] = room_id */
+  8,   /* field[8] = source */
+  2,   /* field[2] = trace_id */
 };
 static const ProtobufCIntRange rtc__event_log__number_ranges[1 + 1] =
 {
   { 1, 0 },
-  { 0, 12 }
+  { 0, 15 }
 };
 const ProtobufCMessageDescriptor rtc__event_log__descriptor =
 {
@@ -4977,7 +5029,7 @@ const ProtobufCMessageDescriptor rtc__event_log__descriptor =
   "Rtc__EventLog",
   "rtc",
   sizeof(Rtc__EventLog),
-  12,
+  15,
   rtc__event_log__field_descriptors,
   rtc__event_log__field_indices_by_name,
   1,  rtc__event_log__number_ranges,
@@ -5056,42 +5108,82 @@ const ProtobufCEnumDescriptor rtc__sdp_type__descriptor =
   rtc__sdp_type__value_ranges,
   NULL,NULL,NULL,NULL   /* reserved[1234] */
 };
-static const ProtobufCEnumValue rtc__conn_state__enum_values_by_number[7] =
+static const ProtobufCEnumValue rtc__pc_state__enum_values_by_number[7] =
 {
-  { "CONN_STATE_UNKNOWN", "RTC__CONN_STATE__CONN_STATE_UNKNOWN", 0 },
-  { "CONN_STATE_NEW", "RTC__CONN_STATE__CONN_STATE_NEW", 1 },
-  { "CONN_STATE_CONNECTING", "RTC__CONN_STATE__CONN_STATE_CONNECTING", 2 },
-  { "CONN_STATE_CONNECTED", "RTC__CONN_STATE__CONN_STATE_CONNECTED", 3 },
-  { "CONN_STATE_DISCONNECTED", "RTC__CONN_STATE__CONN_STATE_DISCONNECTED", 4 },
-  { "CONN_STATE_FAILED", "RTC__CONN_STATE__CONN_STATE_FAILED", 5 },
-  { "CONN_STATE_CLOSED", "RTC__CONN_STATE__CONN_STATE_CLOSED", 6 },
+  { "PC_STATE_UNKNOWN", "RTC__PC_STATE__PC_STATE_UNKNOWN", 0 },
+  { "PC_STATE_NEW", "RTC__PC_STATE__PC_STATE_NEW", 1 },
+  { "PC_STATE_CONNECTING", "RTC__PC_STATE__PC_STATE_CONNECTING", 2 },
+  { "PC_STATE_CONNECTED", "RTC__PC_STATE__PC_STATE_CONNECTED", 3 },
+  { "PC_STATE_DISCONNECTED", "RTC__PC_STATE__PC_STATE_DISCONNECTED", 4 },
+  { "PC_STATE_FAILED", "RTC__PC_STATE__PC_STATE_FAILED", 5 },
+  { "PC_STATE_CLOSED", "RTC__PC_STATE__PC_STATE_CLOSED", 6 },
 };
-static const ProtobufCIntRange rtc__conn_state__value_ranges[] = {
+static const ProtobufCIntRange rtc__pc_state__value_ranges[] = {
 {0, 0},{0, 7}
 };
-static const ProtobufCEnumValueIndex rtc__conn_state__enum_values_by_name[7] =
+static const ProtobufCEnumValueIndex rtc__pc_state__enum_values_by_name[7] =
 {
-  { "CONN_STATE_CLOSED", 6 },
-  { "CONN_STATE_CONNECTED", 3 },
-  { "CONN_STATE_CONNECTING", 2 },
-  { "CONN_STATE_DISCONNECTED", 4 },
-  { "CONN_STATE_FAILED", 5 },
-  { "CONN_STATE_NEW", 1 },
-  { "CONN_STATE_UNKNOWN", 0 },
+  { "PC_STATE_CLOSED", 6 },
+  { "PC_STATE_CONNECTED", 3 },
+  { "PC_STATE_CONNECTING", 2 },
+  { "PC_STATE_DISCONNECTED", 4 },
+  { "PC_STATE_FAILED", 5 },
+  { "PC_STATE_NEW", 1 },
+  { "PC_STATE_UNKNOWN", 0 },
 };
-const ProtobufCEnumDescriptor rtc__conn_state__descriptor =
+const ProtobufCEnumDescriptor rtc__pc_state__descriptor =
 {
   PROTOBUF_C__ENUM_DESCRIPTOR_MAGIC,
-  "rtc.ConnState",
-  "ConnState",
-  "Rtc__ConnState",
+  "rtc.PcState",
+  "PcState",
+  "Rtc__PcState",
   "rtc",
   7,
-  rtc__conn_state__enum_values_by_number,
+  rtc__pc_state__enum_values_by_number,
   7,
-  rtc__conn_state__enum_values_by_name,
+  rtc__pc_state__enum_values_by_name,
   1,
-  rtc__conn_state__value_ranges,
+  rtc__pc_state__value_ranges,
+  NULL,NULL,NULL,NULL   /* reserved[1234] */
+};
+static const ProtobufCEnumValue rtc__ice_state__enum_values_by_number[8] =
+{
+  { "ICE_STATE_UNKNOWN", "RTC__ICE_STATE__ICE_STATE_UNKNOWN", 0 },
+  { "ICE_STATE_NEW", "RTC__ICE_STATE__ICE_STATE_NEW", 1 },
+  { "ICE_STATE_CHECKING", "RTC__ICE_STATE__ICE_STATE_CHECKING", 2 },
+  { "ICE_STATE_CONNECTED", "RTC__ICE_STATE__ICE_STATE_CONNECTED", 3 },
+  { "ICE_STATE_COMPLETED", "RTC__ICE_STATE__ICE_STATE_COMPLETED", 4 },
+  { "ICE_STATE_DISCONNECTED", "RTC__ICE_STATE__ICE_STATE_DISCONNECTED", 5 },
+  { "ICE_STATE_FAILED", "RTC__ICE_STATE__ICE_STATE_FAILED", 6 },
+  { "ICE_STATE_CLOSED", "RTC__ICE_STATE__ICE_STATE_CLOSED", 7 },
+};
+static const ProtobufCIntRange rtc__ice_state__value_ranges[] = {
+{0, 0},{0, 8}
+};
+static const ProtobufCEnumValueIndex rtc__ice_state__enum_values_by_name[8] =
+{
+  { "ICE_STATE_CHECKING", 2 },
+  { "ICE_STATE_CLOSED", 7 },
+  { "ICE_STATE_COMPLETED", 4 },
+  { "ICE_STATE_CONNECTED", 3 },
+  { "ICE_STATE_DISCONNECTED", 5 },
+  { "ICE_STATE_FAILED", 6 },
+  { "ICE_STATE_NEW", 1 },
+  { "ICE_STATE_UNKNOWN", 0 },
+};
+const ProtobufCEnumDescriptor rtc__ice_state__descriptor =
+{
+  PROTOBUF_C__ENUM_DESCRIPTOR_MAGIC,
+  "rtc.IceState",
+  "IceState",
+  "Rtc__IceState",
+  "rtc",
+  8,
+  rtc__ice_state__enum_values_by_number,
+  8,
+  rtc__ice_state__enum_values_by_name,
+  1,
+  rtc__ice_state__value_ranges,
   NULL,NULL,NULL,NULL   /* reserved[1234] */
 };
 static const ProtobufCEnumValue rtc__close_reason__enum_values_by_number[6] =
@@ -5571,8 +5663,8 @@ static const ProtobufCEnumValue rtc__hangup_reason__enum_values_by_number[18] =
   { "HANGUP_HOST_DOWN", "RTC__HANGUP_REASON__HANGUP_HOST_DOWN", 13 },
   { "HANGUP_SSL_ERROR", "RTC__HANGUP_REASON__HANGUP_SSL_ERROR", 14 },
   { "HANGUP_SDP_ERROR", "RTC__HANGUP_REASON__HANGUP_SDP_ERROR", 15 },
-  { "HANGUP_CONN_FAILED", "RTC__HANGUP_REASON__HANGUP_CONN_FAILED", 16 },
-  { "HANGUP_REMOTE_CONN_FAILED", "RTC__HANGUP_REASON__HANGUP_REMOTE_CONN_FAILED", 17 },
+  { "HANGUP_PC_FAILED", "RTC__HANGUP_REASON__HANGUP_PC_FAILED", 16 },
+  { "HANGUP_REMOTE_PC_FAILED", "RTC__HANGUP_REASON__HANGUP_REMOTE_PC_FAILED", 17 },
   { "HANGUP_CAMERA_PERMISSION", "RTC__HANGUP_REASON__HANGUP_CAMERA_PERMISSION", 21 },
   { "HANGUP_MIC_PERMISSION", "RTC__HANGUP_REASON__HANGUP_MIC_PERMISSION", 22 },
   { "HANGUP_AUDIO_SESSION_SET_CATEGORY", "RTC__HANGUP_REASON__HANGUP_AUDIO_SESSION_SET_CATEGORY", 23 },
@@ -5594,12 +5686,12 @@ static const ProtobufCEnumValueIndex rtc__hangup_reason__enum_values_by_name[18]
   { "HANGUP_BUSY", 15 },
   { "HANGUP_CAMERA_PERMISSION", 9 },
   { "HANGUP_CANCEL", 16 },
-  { "HANGUP_CONN_FAILED", 7 },
   { "HANGUP_HOST_DOWN", 4 },
   { "HANGUP_MIC_PERMISSION", 10 },
   { "HANGUP_NORMAL", 1 },
+  { "HANGUP_PC_FAILED", 7 },
   { "HANGUP_REJECT", 17 },
-  { "HANGUP_REMOTE_CONN_FAILED", 8 },
+  { "HANGUP_REMOTE_PC_FAILED", 8 },
   { "HANGUP_SDP_ERROR", 6 },
   { "HANGUP_SIG_FAILED", 3 },
   { "HANGUP_SSL_ERROR", 5 },

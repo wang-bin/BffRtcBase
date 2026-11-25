@@ -116,39 +116,77 @@ typedef enum _Rtc__SdpType {
     PROTOBUF_C__FORCE_ENUM_TO_BE_INT_SIZE(RTC__SDP_TYPE)
 } Rtc__SdpType;
 /*
- * 媒体连接状态
+ * PeerConnection 连接状态
  */
-typedef enum _Rtc__ConnState {
+typedef enum _Rtc__PcState {
   /*
    * 未知状态
    */
-  RTC__CONN_STATE__CONN_STATE_UNKNOWN = 0,
+  RTC__PC_STATE__PC_STATE_UNKNOWN = 0,
   /*
    * 新连接
    */
-  RTC__CONN_STATE__CONN_STATE_NEW = 1,
+  RTC__PC_STATE__PC_STATE_NEW = 1,
   /*
    * 连接中
    */
-  RTC__CONN_STATE__CONN_STATE_CONNECTING = 2,
+  RTC__PC_STATE__PC_STATE_CONNECTING = 2,
   /*
    * 已连接
    */
-  RTC__CONN_STATE__CONN_STATE_CONNECTED = 3,
+  RTC__PC_STATE__PC_STATE_CONNECTED = 3,
   /*
    * 断开连接
    */
-  RTC__CONN_STATE__CONN_STATE_DISCONNECTED = 4,
+  RTC__PC_STATE__PC_STATE_DISCONNECTED = 4,
   /*
    * 连接失败
    */
-  RTC__CONN_STATE__CONN_STATE_FAILED = 5,
+  RTC__PC_STATE__PC_STATE_FAILED = 5,
   /*
    * 连接关闭
    */
-  RTC__CONN_STATE__CONN_STATE_CLOSED = 6
-    PROTOBUF_C__FORCE_ENUM_TO_BE_INT_SIZE(RTC__CONN_STATE)
-} Rtc__ConnState;
+  RTC__PC_STATE__PC_STATE_CLOSED = 6
+    PROTOBUF_C__FORCE_ENUM_TO_BE_INT_SIZE(RTC__PC_STATE)
+} Rtc__PcState;
+/*
+ * ICE 连接状态
+ */
+typedef enum _Rtc__IceState {
+  /*
+   * 未知状态
+   */
+  RTC__ICE_STATE__ICE_STATE_UNKNOWN = 0,
+  /*
+   * 新连接
+   */
+  RTC__ICE_STATE__ICE_STATE_NEW = 1,
+  /*
+   * 检查中
+   */
+  RTC__ICE_STATE__ICE_STATE_CHECKING = 2,
+  /*
+   * 已连接
+   */
+  RTC__ICE_STATE__ICE_STATE_CONNECTED = 3,
+  /*
+   * 已完成
+   */
+  RTC__ICE_STATE__ICE_STATE_COMPLETED = 4,
+  /*
+   * 断开连接
+   */
+  RTC__ICE_STATE__ICE_STATE_DISCONNECTED = 5,
+  /*
+   * 连接失败
+   */
+  RTC__ICE_STATE__ICE_STATE_FAILED = 6,
+  /*
+   * 连接关闭
+   */
+  RTC__ICE_STATE__ICE_STATE_CLOSED = 7
+    PROTOBUF_C__FORCE_ENUM_TO_BE_INT_SIZE(RTC__ICE_STATE)
+} Rtc__IceState;
 /*
  * 关闭原因
  */
@@ -373,7 +411,7 @@ typedef enum _Rtc__EventType {
    */
   RTC__EVENT_TYPE__EVENT_JOIN_REQ = 2009,
   /*
-   * 已加入媒体节点，ext_num: 需要更新用户数量，ext_json: 加入的媒体节点ID
+   * 已加入媒体节点，ext_num: 更新用户数量，ext_json: 加入的媒体节点ID
    */
   RTC__EVENT_TYPE__EVENT_JOIN_RESP = 2010,
   /*
@@ -439,11 +477,11 @@ typedef enum _Rtc__EventType {
    * 媒体连接
    */
   /*
-   * PeerConnection 状态，ext_num: 状态 (ConnState)
+   * PeerConnection 状态，ext_num: 状态 (PcState)
    */
   RTC__EVENT_TYPE__EVENT_PC_STATE = 4001,
   /*
-   * ICE 状态，ext_num: 状态 (ConnState)
+   * ICE 状态，ext_num: 状态 (IceState)
    */
   RTC__EVENT_TYPE__EVENT_ICE_STATE = 4002,
   /*
@@ -584,11 +622,11 @@ typedef enum _Rtc__HangupReason {
   /*
    * PeerConnection 连接失败触发挂断
    */
-  RTC__HANGUP_REASON__HANGUP_CONN_FAILED = 16,
+  RTC__HANGUP_REASON__HANGUP_PC_FAILED = 16,
   /*
    * 对方 PeerConnection 连接失败触发挂断
    */
-  RTC__HANGUP_REASON__HANGUP_REMOTE_CONN_FAILED = 17,
+  RTC__HANGUP_REASON__HANGUP_REMOTE_PC_FAILED = 17,
   /*
    * 权限与音频引擎异常
    */
@@ -758,7 +796,7 @@ typedef enum {
   RTC__SIGNAL_RESPONSE__MESSAGE_REMOVED_TRACK = 5,
   RTC__SIGNAL_RESPONSE__MESSAGE_JOINED = 6,
   RTC__SIGNAL_RESPONSE__MESSAGE_LEFT = 7,
-  RTC__SIGNAL_RESPONSE__MESSAGE_STATE = 8,
+  RTC__SIGNAL_RESPONSE__MESSAGE_PC_STATE = 8,
   RTC__SIGNAL_RESPONSE__MESSAGE_ADDR = 9,
   RTC__SIGNAL_RESPONSE__MESSAGE_PONG = 10,
   RTC__SIGNAL_RESPONSE__MESSAGE_STATS = 11,
@@ -773,7 +811,8 @@ typedef enum {
   RTC__SIGNAL_RESPONSE__MESSAGE_STATES = 20,
   RTC__SIGNAL_RESPONSE__MESSAGE_CONFIG = 22,
   RTC__SIGNAL_RESPONSE__MESSAGE_TOKEN = 23,
-  RTC__SIGNAL_RESPONSE__MESSAGE_COMPRESSION = 24
+  RTC__SIGNAL_RESPONSE__MESSAGE_COMPRESSION = 24,
+  RTC__SIGNAL_RESPONSE__MESSAGE_ICE_STATE = 26
     PROTOBUF_C__FORCE_ENUM_TO_BE_INT_SIZE(RTC__SIGNAL_RESPONSE__MESSAGE__CASE)
 } Rtc__SignalResponse__MessageCase;
 
@@ -879,9 +918,13 @@ struct  Rtc__SignalResponse
      */
     Rtc__Vad *vad;
     /*
-     * 服务端媒体连接状态
+     * 服务端通知客户端其 ICE 连接状态
      */
-    Rtc__ConnState state;
+    Rtc__IceState ice_state;
+    /*
+     * 服务端 PeerConnection 连接状态
+     */
+    Rtc__PcState pc_state;
     /*
      * Mesh 对方请求协商
      */
@@ -1140,7 +1183,7 @@ struct  Rtc__State
   /*
    * 媒体连接状态
    */
-  Rtc__ConnState state;
+  Rtc__PcState state;
   /*
    * Peer ID
    */
@@ -1148,7 +1191,7 @@ struct  Rtc__State
 };
 #define RTC__STATE__INIT \
  { PROTOBUF_C_MESSAGE_INIT (&rtc__state__descriptor) \
-, RTC__CONN_STATE__CONN_STATE_UNKNOWN, (char *)protobuf_c_empty_string }
+, RTC__PC_STATE__PC_STATE_UNKNOWN, (char *)protobuf_c_empty_string }
 
 
 /*
@@ -1875,7 +1918,19 @@ struct  Rtc__EventLog
    */
   int64_t create_time;
   /*
-   * 应用ID，可由服务端填写
+   * 全链路追踪 ID，由服务端填写
+   */
+  int64_t trace_id;
+  /*
+   * 业务消息 ID，由服务端填写
+   */
+  uint32_t msg_id;
+  /*
+   * 节点 ID，由服务端填写
+   */
+  char *node_id;
+  /*
+   * 应用ID，由服务端填写
    */
   char *app_id;
   /*
@@ -1917,7 +1972,7 @@ struct  Rtc__EventLog
 };
 #define RTC__EVENT_LOG__INIT \
  { PROTOBUF_C_MESSAGE_INIT (&rtc__event_log__descriptor) \
-, 0, 0, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, RTC__SOURCE__SOURCE_SERVER, RTC__CHANNEL__CHANNEL_SFU, RTC__EVENT_TYPE__EVENT_UNKNOWN, 0, 0, 0, (char *)protobuf_c_empty_string }
+, 0, 0, 0, 0, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, RTC__SOURCE__SOURCE_SERVER, RTC__CHANNEL__CHANNEL_SFU, RTC__EVENT_TYPE__EVENT_UNKNOWN, 0, 0, 0, (char *)protobuf_c_empty_string }
 
 
 /* Rtc__SignalRequest methods */
@@ -2674,7 +2729,8 @@ typedef void (*Rtc__EventLog_Closure)
 
 extern const ProtobufCEnumDescriptor    rtc__ice_policy__descriptor;
 extern const ProtobufCEnumDescriptor    rtc__sdp_type__descriptor;
-extern const ProtobufCEnumDescriptor    rtc__conn_state__descriptor;
+extern const ProtobufCEnumDescriptor    rtc__pc_state__descriptor;
+extern const ProtobufCEnumDescriptor    rtc__ice_state__descriptor;
 extern const ProtobufCEnumDescriptor    rtc__close_reason__descriptor;
 extern const ProtobufCEnumDescriptor    rtc__role__descriptor;
 extern const ProtobufCEnumDescriptor    rtc__os_type__descriptor;
