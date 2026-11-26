@@ -38,8 +38,6 @@ struct PendingEvent {
     int64_t rawTimeMs = 0; // 未加 clockOffset 的墙钟
     string roomId;
     string peerId;
-    // 落盘失败回内存队列时，避免下次 flush 再次 onEvent
-    bool notified = false;
 };
 
 Rtc__EventLog MakeEventLog(PendingEvent& e, int64_t offset) {
@@ -62,17 +60,6 @@ Rtc__EventLog MakeEventLog(PendingEvent& e, int64_t offset) {
         msg.ext_json = e.extJson.data();
     }
     return msg;
-}
-
-EventNotify MakeNotify(const PendingEvent& e, int64_t offset) {
-    return EventNotify{
-        .type = e.type,
-        .channel = e.channel,
-        .eventTime = e.rawTimeMs + offset,
-        .errCode = e.errCode,
-        .extNum = e.extNum,
-        .extJson = e.extJson,
-    };
 }
 
 string PendingPath(const string& dir) {
@@ -167,7 +154,6 @@ struct EventLogger::Private {
     // 串行化 flush 的发送与落盘，避免并发读同一 pending / 删文件误伤
     mutex flush_mtx;
     SendFn sendFn;
-    OnEventFn onEvent;
     string roomId;
     string peerId;
     optional<int64_t> clockOffset; // 未设置前事件只入队不发送
@@ -187,11 +173,6 @@ EventLogger::~EventLogger() = default;
 void EventLogger::setSendFn(SendFn sendFn) {
     const scoped_lock lock(d->mtx);
     d->sendFn = std::move(sendFn);
-}
-
-void EventLogger::setOnEvent(OnEventFn onEvent) {
-    const scoped_lock lock(d->mtx);
-    d->onEvent = std::move(onEvent);
 }
 
 void EventLogger::setIdentity(string roomId, string peerId) {
@@ -279,86 +260,70 @@ void EventLogger::log(Rtc__EventType type, Rtc__Channel channel, optional<int64_
 }
 
 void EventLogger::flush() {
-    // App onEvent 必须在 flush_mtx 外调用：delegateQueue==nil 时同步回调，
-    // 若 App 在回调里 report* → setIdentity → flush，非递归锁会死锁。
+    const scoped_lock flushLock(d->flush_mtx);
     deque<PendingEvent> local;
     SendFn sendFn;
-    OnEventFn onEvent;
     string storageDir;
     int64_t offset = 0;
     deque<PendingEvent> remain;
-    vector<PendingEvent> toNotify;
 
     {
-        const scoped_lock flushLock(d->flush_mtx);
-        {
-            const scoped_lock lock(d->mtx);
-            sendFn = d->sendFn;
-            onEvent = d->onEvent;
-            storageDir = Config::Shared().cacheDir;
-            // 显式 flush（stop/setIdentity）允许在尚未 nodelist 校时时用当前 FileLogger offset
-            offset = d->clockOffset.value_or(FileLogger::shared().clockOffset());
-            local.swap(d->queue);
+        const scoped_lock lock(d->mtx);
+        sendFn = d->sendFn;
+        storageDir = Config::Shared().cacheDir;
+        // 显式 flush（stop/setIdentity）允许在尚未 nodelist 校时时用当前 FileLogger offset
+        offset = d->clockOffset.value_or(FileLogger::shared().clockOffset());
+        local.swap(d->queue);
+    }
+
+    const auto path = PendingPath(storageDir);
+
+    auto trySend = [&](Rtc__EventLog& msg) -> bool {
+        if (!sendFn) {
+            return false;
         }
+        return sendFn(msg);
+    };
 
-        const auto path = PendingPath(storageDir);
-
-        auto trySend = [&](Rtc__EventLog& msg) -> bool {
-            if (!sendFn) {
-                return false;
-            }
-            return sendFn(msg);
-        };
-
-        // 落盘历史重发；只 SendFn，不再 onEvent（本进程已在首次刷出时通知过）
-        if (sendFn && !path.empty()) {
-            auto packed = LoadPacked(path);
-            if (!packed.empty()) {
-                vector<vector<uint8_t>> failed;
-                for (auto& buf : packed) {
-                    auto* msg = rtc__event_log__unpack(nullptr, buf.size(), buf.data());
-                    if (!msg) {
-                        failed.push_back(std::move(buf));
-                        continue;
-                    }
-                    const bool ok = trySend(*msg);
-                    rtc__event_log__free_unpacked(msg, nullptr);
-                    if (!ok) {
-                        failed.push_back(std::move(buf));
-                    }
+    // 落盘历史重发
+    if (sendFn && !path.empty()) {
+        auto packed = LoadPacked(path);
+        if (!packed.empty()) {
+            vector<vector<uint8_t>> failed;
+            for (auto& buf : packed) {
+                auto* msg = rtc__event_log__unpack(nullptr, buf.size(), buf.data());
+                if (!msg) {
+                    failed.push_back(std::move(buf));
+                    continue;
                 }
-                if (!ReplacePendingFile(path, failed)) {
-                    // 归属仍在旧 pending 文件；勿再入内存，以免与盘上记录重复发送
-                    ERROR("event pending replace failed, keep old file (%zu to retry)", failed.size());
+                const bool ok = trySend(*msg);
+                rtc__event_log__free_unpacked(msg, nullptr);
+                if (!ok) {
+                    failed.push_back(std::move(buf));
                 }
             }
-        }
-
-        for (auto& e : local) {
-            auto msg = MakeEventLog(e, offset);
-            // 先保存通知所需的数据，释放锁后再回调 App。
-            if (onEvent && !e.notified) {
-                toNotify.push_back(e);
-                e.notified = true;
-            }
-            if (!trySend(msg)) {
-                if (!PackAndAppend(path, msg)) {
-                    remain.push_back(std::move(e));
-                }
-            }
-        }
-
-        if (!remain.empty()) {
-            const scoped_lock lock(d->mtx);
-            while (!remain.empty()) {
-                d->queue.push_front(std::move(remain.back()));
-                remain.pop_back();
+            if (!ReplacePendingFile(path, failed)) {
+                // 归属仍在旧 pending 文件；勿再入内存，以免与盘上记录重复发送
+                ERROR("event pending replace failed, keep old file (%zu to retry)", failed.size());
             }
         }
     }
 
-    for (auto& event : toNotify) {
-        onEvent(MakeNotify(event, offset));
+    for (auto& e : local) {
+        auto msg = MakeEventLog(e, offset);
+        if (!trySend(msg)) {
+            if (!PackAndAppend(path, msg)) {
+                remain.push_back(std::move(e));
+            }
+        }
+    }
+
+    if (!remain.empty()) {
+        const scoped_lock lock(d->mtx);
+        while (!remain.empty()) {
+            d->queue.push_front(std::move(remain.back()));
+            remain.pop_back();
+        }
     }
 }
 
