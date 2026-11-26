@@ -471,6 +471,8 @@ public:
     void onTransportOpen(Leg leg) {
         bool discard_alt = false;
         bool racing = false;
+        bool became_open = false;
+        bool session_was_open = false;
         {
             std::lock_guard lock(race_mtx);
             if (!isCandidate(leg)) {
@@ -480,21 +482,39 @@ public:
             if (session_open && isAlt(leg)) {
                 has_alt = false;
                 discard_alt = true;
-            } else {
+            } else if (!session_open) {
                 racing = isMixedRacing() || isAlt(leg);
-                session_open = true;
-                if (!racing) {
-                    cancelMixedDelayOnly();
+                // 锁内只认领 END + 胜者，禁止 flush（会经 sendRequest 再取 race_mtx）。
+                if (claimSigConnEnd()) {
+                    session_open = true;
+                    became_open = true;
+                    if (!racing) {
+                        cancelMixedDelayOnly();
+                    }
                 }
             }
+            session_was_open = session_open;
         }
         if (discard_alt) {
             websocket.closeAsync();
             return;
         }
+        if (!became_open) {
+            // 整轮尚未打开且 END 已失败结算：关掉迟到腿。主连接已 open 的重复回调不关。
+            if (!session_was_open) {
+                if (leg == Leg::Quic) {
+                    quic.closeAsync();
+                } else {
+                    websocket.closeAsync();
+                }
+            }
+            return;
+        }
+        // 先更新 primary_leg，再锁外 emit：避免 TCP 胜出时 flush 仍打到未 Open 的 Quic。
         if (racing) {
             mixedDeclareWinner(leg);
         }
+        emitSigConnEnd(leg == Leg::Quic, 0);
         bool quic = false;
         {
             std::lock_guard lock(race_mtx);
@@ -503,9 +523,6 @@ public:
         notifyOnQuic(quic);
         last_code = 0;
         state_string = "open";
-        // ext_num: 1=TCP/WS, 2=UDP/QUIC
-        EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SIG_CONN_END, RTC__CHANNEL__CHANNEL_SFU, quic ? 2 : 1);
-        EventLogger::shared().flush();
         startKeepalive();
     }
 
@@ -517,7 +534,7 @@ public:
             }
         }
         if (isTokenCode(code)) {
-            failFatal(RtcError::Token);
+            failFatal(leg, RtcError::Token);
             return;
         }
         // Local/clean Quic close must not start a *new* TCP fallback, but TCP
@@ -528,6 +545,10 @@ public:
         {
             std::lock_guard lock(race_mtx);
             session_open = false;
+        }
+        // 用户取消不结算 END；已成功 END 则去重跳过。
+        if (!user_closed.load()) {
+            reportSigConnEnd(leg == Leg::Quic, kSigErrSignalFailed);
         }
         state_string = "closed";
         // Match ObjC: any non-user close reconnects (not only remote/wasClean).
@@ -542,11 +563,11 @@ public:
             }
         }
         if (isTokenCode(err.httpCode)) {
-            failFatal(RtcError::Token);
+            failFatal(Leg::Curl, RtcError::Token);
             return;
         }
         if (IsCurlSecError(err.curlCode)) {
-            failFatal(RtcError::SSL);
+            failFatal(Leg::Curl, RtcError::SSL);
             return;
         }
         if (handleMixedTransportFailure(Leg::Curl, true)) {
@@ -554,18 +575,20 @@ public:
         }
 #if defined(LIBCURL_VERSION_MAJOR)
         if (err.curlCode == CURLE_OPERATION_TIMEDOUT) {
-            failFatal(RtcError::SignalFailed);
+            failFatal(Leg::Curl, RtcError::SignalFailed);
             return;
         }
 #endif
         if (err.curlCode == to_underlying(WebSocket::CloseCode::NeverConnected)) {
-            failFatal(RtcError::SignalFailed);
+            failFatal(Leg::Curl, RtcError::SignalFailed);
             return;
         }
         {
             std::lock_guard lock(race_mtx);
             session_open = false;
         }
+        // 已成功 END 则去重跳过。
+        reportSigConnEnd(false, kSigErrSignalFailed);
         // Connect/resolve (EHOSTDOWN) and other transport errors: reconnect, no onError.
         scheduleReconnect(Config::Shared().signal.reconnectInterval);
     }
@@ -578,11 +601,11 @@ public:
             }
         }
         if (err.kind == QuicSocket::ErrorKind::Http && isTokenCode(err.httpCode)) {
-            failFatal(RtcError::Token);
+            failFatal(Leg::Quic, RtcError::Token);
             return;
         }
         if (err.kind == QuicSocket::ErrorKind::Ssl) {
-            failFatal(RtcError::SSL);
+            failFatal(Leg::Quic, RtcError::SSL);
             return;
         }
         if (handleMixedTransportFailure(Leg::Quic, true)) {
@@ -590,13 +613,14 @@ public:
         }
         if (err.kind == QuicSocket::ErrorKind::Timeout ||
             err.kind == QuicSocket::ErrorKind::InvalidUrl) {
-            failFatal(RtcError::SignalFailed);
+            failFatal(Leg::Quic, RtcError::SignalFailed);
             return;
         }
         {
             std::lock_guard lock(race_mtx);
             session_open = false;
         }
+        reportSigConnEnd(true, kSigErrSignalFailed);
         scheduleReconnect(Config::Shared().signal.reconnectInterval);
     }
 
@@ -742,6 +766,7 @@ public:
         user_closed.store(false);
 
         // ext_num：第几次连接（含首次）；与 ObjC/Java connect 对齐，不在 scheduleReconnect 里重复报
+        sig_conn_end_reported.store(false, memory_order::relaxed);
         EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SIG_CONN_START, RTC__CHANNEL__CHANNEL_SFU, reconnect_count.load(memory_order::relaxed) + 1);
 
         const auto& opt = Config::Shared().signal;
@@ -764,10 +789,15 @@ public:
         }
 
         if (opt.implementation == SignalImplementation::Curl) {
-            return websocket.open(WebSocket::OpenOptions{
-                .url = tokenUrl,
-                .sni_host = sni,
-            });
+            // stub/无回调的同步 false 需兜底 END；已同步 onError 上报的保留原 err。
+            if (!websocket.open(WebSocket::OpenOptions{
+                    .url = tokenUrl,
+                    .sni_host = sni,
+                })) {
+                reportSigConnEnd(false, kSigErrSignalFailed);
+                return false;
+            }
+            return true;
         }
 
         QuicSocket::OpenOptions options{
@@ -775,7 +805,23 @@ public:
             .sni_host = sni,
         };
         if (!quic.open(options)) {
-            return false;
+            // 同步 onError 可能已 Mixed 换腿到 TCP；仅整轮确已终止时补报 END。
+            bool continue_round = false;
+            if (opt.implementation == SignalImplementation::Mixed) {
+                std::lock_guard lock(race_mtx);
+                if (has_alt) {
+                    continue_round = true;
+                } else if (primary_leg == Leg::Curl) {
+                    const auto st = websocket.readyState();
+                    continue_round = st == WebSocket::State::Connecting ||
+                                     st == WebSocket::State::Open;
+                }
+            }
+            if (!continue_round) {
+                reportSigConnEnd(true, kSigErrSignalFailed);
+                return false;
+            }
+            return true;
         }
         if (opt.implementation == SignalImplementation::Mixed) {
             scheduleMixedTcpFallback();
@@ -844,14 +890,56 @@ public:
         }).detach();
     }
 
-    void failFatal(RtcError err) {
+    // EventLog err_code 对齐 JsppRTCError / HangupReason（非 RtcError 枚举序）。
+    static constexpr int32_t kSigErrToken = 11;
+    static constexpr int32_t kSigErrSignalFailed = 12;
+    static constexpr int32_t kSigErrSSL = 14;
+
+    static int32_t eventErrFromRtc(RtcError err) {
+        switch (err) {
+        case RtcError::Token:
+            return kSigErrToken;
+        case RtcError::SSL:
+            return kSigErrSSL;
+        case RtcError::SignalFailed:
+            return kSigErrSignalFailed;
+        }
+        return kSigErrSignalFailed;
+    }
+
+    // 认领本轮 SIG_CONN_END；可在持 race_mtx 时调用。true=本调用抢到。
+    bool claimSigConnEnd() {
+        return !sig_conn_end_reported.exchange(true, memory_order::relaxed);
+    }
+
+    // 锁外发送已认领的 SIG_CONN_END（勿持 race_mtx：flush→sendRequest 会再取该锁）。
+    void emitSigConnEnd(bool quic, int32_t errCode) {
+        // ext_num: 1=TCP/WS, 2=UDP/QUIC
+        EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SIG_CONN_END, RTC__CHANNEL__CHANNEL_SFU,
+                                  quic ? 2 : 1, {}, errCode);
+        EventLogger::shared().flush();
+    }
+
+    // 上报 SIG_CONN_END；同一轮 beginConnect 只报一次。errCode 0=成功。
+    // 返回 true 表示本调用完成上报；false 表示本轮已报过（保留先到的 err）。
+    bool reportSigConnEnd(bool quic, int32_t errCode) {
+        if (!claimSigConnEnd()) {
+            return false;
+        }
+        emitSigConnEnd(quic, errCode);
+        return true;
+    }
+
+    // failed_leg：触发致命错误的那条 transport，勿用 primary_leg（Mixed 竞速期仍可能是 Quic）。
+    void failFatal(Leg failed_leg, RtcError err) {
         stopKeepalive();
         suppress_reconnect.store(true, memory_order::relaxed);
-        closeAllTransports(/*join=*/false);
         {
             std::lock_guard lock(race_mtx);
             session_open = false;
         }
+        reportSigConnEnd(failed_leg == Leg::Quic, eventErrFromRtc(err));
+        closeAllTransports(/*join=*/false);
         if (owner) {
             owner->onError(err);
         }
@@ -951,6 +1039,8 @@ public:
     Leg primary_leg = Leg::Curl;
     bool has_alt = false;
     bool session_open = false;
+    // 本轮 SIG_CONN_START 是否已对应上报过 SIG_CONN_END（成功或失败互斥一次）。
+    atomic<bool> sig_conn_end_reported{false};
     std::atomic<bool> user_closed{false};
     atomic<bool> suppress_reconnect{false};
     atomic<uint64_t> mixed_delay_gen{0};
