@@ -334,30 +334,23 @@ public:
         }
     }
 
-    void mixedDeclareWinner(Leg winner) {
-        Leg loser;
-        const char* name = nullptr;
-        {
-            std::lock_guard lock(race_mtx);
-            cancelMixedDelayOnly();
-            if (winner == primary_leg) {
-                if (!has_alt) {
-                    return;
-                }
-                loser = Leg::Curl;
-                has_alt = false;
-                name = (winner == Leg::Quic) ? "Quic" : "TCP";
-            } else if (isAlt(winner)) {
-                loser = primary_leg;
-                primary_leg = winner;
-                has_alt = false;
-                name = "TCP";
-            } else {
-                return;
+    // 须已持 race_mtx。切换 primary_leg / 清 has_alt；若有败者返回其 Leg。
+    optional<Leg> takeWinnerLocked(Leg winner) {
+        cancelMixedDelayOnly();
+        if (winner == primary_leg) {
+            if (!has_alt) {
+                return nullopt;
             }
+            has_alt = false;
+            return Leg::Curl;
         }
-        LOGI("mixed: %s won", name);
-        closeLoserAsync(loser);
+        if (isAlt(winner)) {
+            const Leg loser = primary_leg;
+            primary_leg = winner;
+            has_alt = false;
+            return loser;
+        }
+        return nullopt;
     }
 
     void scheduleMixedTcpFallback() {
@@ -470,9 +463,10 @@ public:
 
     void onTransportOpen(Leg leg) {
         bool discard_alt = false;
-        bool racing = false;
         bool became_open = false;
         bool session_was_open = false;
+        bool primary_is_quic = false;
+        optional<Leg> loser;
         {
             std::lock_guard lock(race_mtx);
             if (!isCandidate(leg)) {
@@ -483,14 +477,17 @@ public:
                 has_alt = false;
                 discard_alt = true;
             } else if (!session_open) {
-                racing = isMixedRacing() || isAlt(leg);
-                // 锁内只认领 END + 胜者，禁止 flush（会经 sendRequest 再取 race_mtx）。
+                const bool racing = isMixedRacing() || isAlt(leg);
+                // 同一临界区：认领 END、session_open、切 primary_leg；锁外再关败者/flush。
                 if (claimSigConnEnd()) {
                     session_open = true;
                     became_open = true;
-                    if (!racing) {
+                    if (racing) {
+                        loser = takeWinnerLocked(leg);
+                    } else {
                         cancelMixedDelayOnly();
                     }
+                    primary_is_quic = primary_leg == Leg::Quic;
                 }
             }
             session_was_open = session_open;
@@ -510,17 +507,14 @@ public:
             }
             return;
         }
-        // 先更新 primary_leg，再锁外 emit：避免 TCP 胜出时 flush 仍打到未 Open 的 Quic。
-        if (racing) {
-            mixedDeclareWinner(leg);
+        if (loser) {
+            LOGI("mixed: %s won",
+                 (*loser == Leg::Curl) ? ((leg == Leg::Quic) ? "Quic" : "TCP") : "TCP");
+            closeLoserAsync(*loser);
         }
+        // 锁外上报：此时 primary_leg 已切到胜者，flush 不会误打未 Open 的 Quic。
         emitSigConnEnd(leg == Leg::Quic, 0);
-        bool quic = false;
-        {
-            std::lock_guard lock(race_mtx);
-            quic = primary_leg == Leg::Quic;
-        }
-        notifyOnQuic(quic);
+        notifyOnQuic(primary_is_quic);
         last_code = 0;
         state_string = "open";
         startKeepalive();
