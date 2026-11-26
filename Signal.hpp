@@ -86,8 +86,8 @@ public:
     void selectChannel(int select, int channel);
     // TODO: use protobuf binary
     void report(const Rtc__StatsLog* stats, int64_t startTimeSinceEpoch, int channel);
-    // 上报通话事件；channel 默认 0。返回是否已交给传输发送。
-    bool reportEvent(const Rtc__EventLog* event, int channel = 0);
+    // 上报通话事件（EventLogs 批量）；channel 默认 0。返回是否已交给传输发送。
+    bool reportEvent(const Rtc__EventLogs* events, int channel = 0);
     // 经信令上传文件（如日志）；content 可为已压缩字节，channel 默认 0（对齐 JS）
     void upload(const std::string& filename, std::span<const uint8_t> content, int channel = 0);
 

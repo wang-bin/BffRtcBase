@@ -234,8 +234,12 @@ static string signalRequestToString(const Rtc__SignalRequest& msg) {
             const size_t n = (u && u->content.data) ? u->content.len : 0;
             return string("Upload: filename=") + name + " content=" + std::to_string(n);
         }
-        case RTC__SIGNAL_REQUEST__MESSAGE_EVENT_LOG:
-            return "EventLog: " + pbJson(msg.event_log ? &msg.event_log->base : nullptr);
+        case RTC__SIGNAL_REQUEST__MESSAGE_EVENT_LOG: {
+            const auto* logs = msg.event_log;
+            const size_t n = logs ? logs->n_events : 0;
+            return "EventLogs: count=" + std::to_string(n) + " "
+                + pbJson(logs ? &logs->base : nullptr);
+        }
         case RTC__SIGNAL_REQUEST__MESSAGE_VAD:
             return "Vad: " + pbJson(msg.vad ? &msg.vad->base : nullptr);
         default:
@@ -1031,14 +1035,14 @@ Signal::Signal() : d(std::make_shared<Private>(this)) {
         if (!d->owner) return;
         d->owner->sendNodeRttsToChannels(result);
     });
-    // C++ 信令路径：EventLogger 经 reportEvent 发出；弱引用避免析构后回调悬空
+    // C++ 信令路径：EventLogger 经 reportEvent 批量发出；弱引用避免析构后回调悬空
     weak_ptr weak = d;
-    EventLogger::shared().setSendFn([weak](const Rtc__EventLog& e) {
+    EventLogger::shared().setSendFn([weak](const Rtc__EventLogs& logs) {
         auto self = weak.lock();
         if (!self || !self->owner) {
             return false;
         }
-        return self->owner->reportEvent(&e);
+        return self->owner->reportEvent(&logs);
     });
 }
 
@@ -1536,14 +1540,14 @@ void Signal::report(const Rtc__StatsLog* stats, int64_t /*startTimeSinceEpoch*/,
     sendRequest(req);
 }
 
-bool Signal::reportEvent(const Rtc__EventLog* event, int channel) {
-    if (!event) {
+bool Signal::reportEvent(const Rtc__EventLogs* events, int channel) {
+    if (!events || events->n_events == 0) {
         return false;
     }
     Rtc__SignalRequest req = RTC__SIGNAL_REQUEST__INIT;
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_EVENT_LOG;
-    req.event_log = const_cast<Rtc__EventLog*>(event);
+    req.event_log = const_cast<Rtc__EventLogs*>(events);
     return sendRequest(req);
 }
 

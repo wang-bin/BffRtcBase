@@ -51,6 +51,7 @@ typedef struct Rtc__NodeRtt Rtc__NodeRtt;
 typedef struct Rtc__SelectChannel Rtc__SelectChannel;
 typedef struct Rtc__StatsLog Rtc__StatsLog;
 typedef struct Rtc__EventLog Rtc__EventLog;
+typedef struct Rtc__EventLogs Rtc__EventLogs;
 
 
 /* --- enums --- */
@@ -687,7 +688,7 @@ struct  Rtc__SignalRequest
 {
   ProtobufCMessage base;
   /*
-   * 客户端请求消息 ID
+   * 请求消息 ID，客户端 1～1000000000，服务端 1000000000 以上
    */
   uint32_t id;
   /*
@@ -724,7 +725,7 @@ struct  Rtc__SignalRequest
     /*
      * 上报事件信息
      */
-    Rtc__EventLog *event_log;
+    Rtc__EventLogs *event_log;
     /*
      * 客户端加入房间
      */
@@ -823,7 +824,7 @@ struct  Rtc__SignalResponse
 {
   ProtobufCMessage base;
   /*
-   * 客户端的请求消息 ID
+   * 请求/通知消息 ID，客户端 1～1000000000，服务端 1000000000 以上
    */
   uint32_t id;
   /*
@@ -834,6 +835,10 @@ struct  Rtc__SignalResponse
    * 来源 Peer ID，可选
    */
   char *from;
+  /*
+   * 全链路追踪 ID，可选
+   */
+  int64_t trace_id;
   Rtc__SignalResponse__MessageCase message_case;
   union {
     /*
@@ -933,7 +938,7 @@ struct  Rtc__SignalResponse
 };
 #define RTC__SIGNAL_RESPONSE__INIT \
  { PROTOBUF_C_MESSAGE_INIT (&rtc__signal_response__descriptor) \
-, 0, 0, (char *)protobuf_c_empty_string, RTC__SIGNAL_RESPONSE__MESSAGE__NOT_SET, {0} }
+, 0, 0, (char *)protobuf_c_empty_string, 0, RTC__SIGNAL_RESPONSE__MESSAGE__NOT_SET, {0} }
 
 
 /*
@@ -1918,11 +1923,11 @@ struct  Rtc__EventLog
    */
   int64_t create_time;
   /*
-   * 全链路追踪 ID，由服务端填写
+   * 全链路追踪 ID
    */
   int64_t trace_id;
   /*
-   * 业务消息 ID，由服务端填写
+   * 业务消息 ID
    */
   uint32_t msg_id;
   /*
@@ -1973,6 +1978,20 @@ struct  Rtc__EventLog
 #define RTC__EVENT_LOG__INIT \
  { PROTOBUF_C_MESSAGE_INIT (&rtc__event_log__descriptor) \
 , 0, 0, 0, 0, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, RTC__SOURCE__SOURCE_SERVER, RTC__CHANNEL__CHANNEL_SFU, RTC__EVENT_TYPE__EVENT_UNKNOWN, 0, 0, 0, (char *)protobuf_c_empty_string }
+
+
+/*
+ * 通话事件日志列表
+ */
+struct  Rtc__EventLogs
+{
+  ProtobufCMessage base;
+  size_t n_events;
+  Rtc__EventLog **events;
+};
+#define RTC__EVENT_LOGS__INIT \
+ { PROTOBUF_C_MESSAGE_INIT (&rtc__event_logs__descriptor) \
+, 0,NULL }
 
 
 /* Rtc__SignalRequest methods */
@@ -2611,6 +2630,25 @@ Rtc__EventLog *
 void   rtc__event_log__free_unpacked
                      (Rtc__EventLog *message,
                       ProtobufCAllocator *allocator);
+/* Rtc__EventLogs methods */
+void   rtc__event_logs__init
+                     (Rtc__EventLogs         *message);
+size_t rtc__event_logs__get_packed_size
+                     (const Rtc__EventLogs   *message);
+size_t rtc__event_logs__pack
+                     (const Rtc__EventLogs   *message,
+                      uint8_t             *out);
+size_t rtc__event_logs__pack_to_buffer
+                     (const Rtc__EventLogs   *message,
+                      ProtobufCBuffer     *buffer);
+Rtc__EventLogs *
+       rtc__event_logs__unpack
+                     (ProtobufCAllocator  *allocator,
+                      size_t               len,
+                      const uint8_t       *data);
+void   rtc__event_logs__free_unpacked
+                     (Rtc__EventLogs *message,
+                      ProtobufCAllocator *allocator);
 /* --- per-message closures --- */
 
 typedef void (*Rtc__SignalRequest_Closure)
@@ -2721,6 +2759,9 @@ typedef void (*Rtc__StatsLog_Closure)
 typedef void (*Rtc__EventLog_Closure)
                  (const Rtc__EventLog *message,
                   void *closure_data);
+typedef void (*Rtc__EventLogs_Closure)
+                 (const Rtc__EventLogs *message,
+                  void *closure_data);
 
 /* --- services --- */
 
@@ -2779,6 +2820,7 @@ extern const ProtobufCMessageDescriptor rtc__node_rtt__descriptor;
 extern const ProtobufCMessageDescriptor rtc__select_channel__descriptor;
 extern const ProtobufCMessageDescriptor rtc__stats_log__descriptor;
 extern const ProtobufCMessageDescriptor rtc__event_log__descriptor;
+extern const ProtobufCMessageDescriptor rtc__event_logs__descriptor;
 
 PROTOBUF_C__END_DECLS
 

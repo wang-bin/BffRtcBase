@@ -4,6 +4,8 @@
 #include "Log.hpp"
 #include "defs.h"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <deque>
 #include <filesystem>
@@ -22,6 +24,8 @@ namespace bff {
 namespace {
 
 constexpr const char* kPendingFileName = "event_log_pending.bin";
+// 单次信令 EventLogs 条数上限，避免 WS 帧过大
+constexpr size_t kMaxBatchEvents = 50;
 
 int64_t WallNowMs() {
     return chrono::duration_cast<chrono::milliseconds>(
@@ -278,28 +282,48 @@ void EventLogger::flush() {
 
     const auto path = PendingPath(storageDir);
 
-    auto trySend = [&](Rtc__EventLog& msg) -> bool {
+    // 调用方保证 ptrs 有效且 n > 0；空批由发送入口校验
+    auto trySend = [&](Rtc__EventLog** ptrs, size_t n) -> bool {
         if (!sendFn) {
             return false;
         }
-        return sendFn(msg);
+        Rtc__EventLogs logs = RTC__EVENT_LOGS__INIT;
+        logs.n_events = n;
+        logs.events = ptrs;
+        return sendFn(logs);
     };
 
-    // 落盘历史重发
+    // 落盘历史：仍按单条 EventLog 存储；每批最多解码 kMaxBatchEvents，失败保留原字节
     if (sendFn && !path.empty()) {
         auto packed = LoadPacked(path);
         if (!packed.empty()) {
             vector<vector<uint8_t>> failed;
-            for (auto& buf : packed) {
-                auto* msg = rtc__event_log__unpack(nullptr, buf.size(), buf.data());
-                if (!msg) {
-                    failed.push_back(std::move(buf));
+            size_t i = 0;
+            while (i < packed.size()) {
+                vector<Rtc__EventLog*> batch;
+                vector<size_t> batchIdx;
+                batch.reserve(kMaxBatchEvents);
+                batchIdx.reserve(kMaxBatchEvents);
+                while (i < packed.size() && batch.size() < kMaxBatchEvents) {
+                    auto* msg = rtc__event_log__unpack(nullptr, packed[i].size(), packed[i].data());
+                    if (!msg) {
+                        failed.push_back(std::move(packed[i]));
+                        ++i;
+                        continue;
+                    }
+                    batch.push_back(msg);
+                    batchIdx.push_back(i);
+                    ++i;
+                }
+                if (batch.empty()) {
                     continue;
                 }
-                const bool ok = trySend(*msg);
-                rtc__event_log__free_unpacked(msg, nullptr);
-                if (!ok) {
-                    failed.push_back(std::move(buf));
+                const bool ok = trySend(batch.data(), batch.size());
+                for (size_t j = 0; j < batch.size(); ++j) {
+                    if (!ok) {
+                        failed.push_back(std::move(packed[batchIdx[j]]));
+                    }
+                    rtc__event_log__free_unpacked(batch[j], nullptr);
                 }
             }
             if (!ReplacePendingFile(path, failed)) {
@@ -309,12 +333,23 @@ void EventLogger::flush() {
         }
     }
 
-    for (auto& e : local) {
-        auto msg = MakeEventLog(e, offset);
-        if (!trySend(msg)) {
-            if (!PackAndAppend(path, msg)) {
-                remain.push_back(std::move(e));
+    // 内存队列：就地用 local 组批；固定缓冲避免每批三次 vector 分配（校时后单条 flush 亦受益）
+    array<Rtc__EventLog, kMaxBatchEvents> built{};
+    array<Rtc__EventLog*, kMaxBatchEvents> ptrs{};
+    while (!local.empty()) {
+        const size_t n = min(kMaxBatchEvents, local.size());
+        size_t j = 0;
+        for (auto it = local.begin(); j < n; ++it, ++j) {
+            built[j] = MakeEventLog(*it, offset);
+            ptrs[j] = &built[j];
+        }
+        const bool ok = trySend(ptrs.data(), n);
+        for (j = 0; j < n; ++j) {
+            // 发送/落盘完成后再移除，保证序列化期间字符串指针有效
+            if (!ok && !PackAndAppend(path, built[j])) {
+                remain.push_back(std::move(local.front()));
             }
+            local.pop_front();
         }
     }
 

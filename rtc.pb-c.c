@@ -1510,6 +1510,51 @@ void   rtc__event_log__free_unpacked
   assert(message->base.descriptor == &rtc__event_log__descriptor);
   protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
 }
+void   rtc__event_logs__init
+                     (Rtc__EventLogs         *message)
+{
+  static const Rtc__EventLogs init_value = RTC__EVENT_LOGS__INIT;
+  *message = init_value;
+}
+size_t rtc__event_logs__get_packed_size
+                     (const Rtc__EventLogs *message)
+{
+  assert(message->base.descriptor == &rtc__event_logs__descriptor);
+  return protobuf_c_message_get_packed_size ((const ProtobufCMessage*)(message));
+}
+size_t rtc__event_logs__pack
+                     (const Rtc__EventLogs *message,
+                      uint8_t       *out)
+{
+  assert(message->base.descriptor == &rtc__event_logs__descriptor);
+  return protobuf_c_message_pack ((const ProtobufCMessage*)message, out);
+}
+size_t rtc__event_logs__pack_to_buffer
+                     (const Rtc__EventLogs *message,
+                      ProtobufCBuffer *buffer)
+{
+  assert(message->base.descriptor == &rtc__event_logs__descriptor);
+  return protobuf_c_message_pack_to_buffer ((const ProtobufCMessage*)message, buffer);
+}
+Rtc__EventLogs *
+       rtc__event_logs__unpack
+                     (ProtobufCAllocator  *allocator,
+                      size_t               len,
+                      const uint8_t       *data)
+{
+  return (Rtc__EventLogs *)
+     protobuf_c_message_unpack (&rtc__event_logs__descriptor,
+                                allocator, len, data);
+}
+void   rtc__event_logs__free_unpacked
+                     (Rtc__EventLogs *message,
+                      ProtobufCAllocator *allocator)
+{
+  if(!message)
+    return;
+  assert(message->base.descriptor == &rtc__event_logs__descriptor);
+  protobuf_c_message_free_unpacked ((ProtobufCMessage*)message, allocator);
+}
 static const ProtobufCFieldDescriptor rtc__signal_request__field_descriptors[23] =
 {
   {
@@ -1783,7 +1828,7 @@ static const ProtobufCFieldDescriptor rtc__signal_request__field_descriptors[23]
     PROTOBUF_C_TYPE_MESSAGE,
     offsetof(Rtc__SignalRequest, message_case),
     offsetof(Rtc__SignalRequest, event_log),
-    &rtc__event_log__descriptor,
+    &rtc__event_logs__descriptor,
     NULL,
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
@@ -1834,7 +1879,7 @@ const ProtobufCMessageDescriptor rtc__signal_request__descriptor =
   (ProtobufCMessageInit) rtc__signal_request__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
-static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[26] =
+static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[27] =
 {
   {
     "id",
@@ -2148,6 +2193,18 @@ static const ProtobufCFieldDescriptor rtc__signal_response__field_descriptors[26
     PROTOBUF_C_FIELD_FLAG_ONEOF,             /* flags */
     0,NULL,NULL    /* reserved1,reserved2, etc */
   },
+  {
+    "trace_id",
+    27,
+    PROTOBUF_C_LABEL_NONE,
+    PROTOBUF_C_TYPE_INT64,
+    0,   /* quantifier_offset */
+    offsetof(Rtc__SignalResponse, trace_id),
+    NULL,
+    NULL,
+    0,             /* flags */
+    0,NULL,NULL    /* reserved1,reserved2, etc */
+  },
 };
 static const unsigned rtc__signal_response__field_indices_by_name[] = {
   3,   /* field[3] = added_track */
@@ -2175,12 +2232,13 @@ static const unsigned rtc__signal_response__field_indices_by_name[] = {
   10,   /* field[10] = stats */
   16,   /* field[16] = subscribe */
   22,   /* field[22] = token */
+  26,   /* field[26] = trace_id */
   12,   /* field[12] = vad */
 };
 static const ProtobufCIntRange rtc__signal_response__number_ranges[1 + 1] =
 {
   { 1, 0 },
-  { 0, 26 }
+  { 0, 27 }
 };
 const ProtobufCMessageDescriptor rtc__signal_response__descriptor =
 {
@@ -2190,7 +2248,7 @@ const ProtobufCMessageDescriptor rtc__signal_response__descriptor =
   "Rtc__SignalResponse",
   "rtc",
   sizeof(Rtc__SignalResponse),
-  26,
+  27,
   rtc__signal_response__field_descriptors,
   rtc__signal_response__field_indices_by_name,
   1,  rtc__signal_response__number_ranges,
@@ -5034,6 +5092,44 @@ const ProtobufCMessageDescriptor rtc__event_log__descriptor =
   rtc__event_log__field_indices_by_name,
   1,  rtc__event_log__number_ranges,
   (ProtobufCMessageInit) rtc__event_log__init,
+  NULL,NULL,NULL    /* reserved[123] */
+};
+static const ProtobufCFieldDescriptor rtc__event_logs__field_descriptors[1] =
+{
+  {
+    "events",
+    1,
+    PROTOBUF_C_LABEL_REPEATED,
+    PROTOBUF_C_TYPE_MESSAGE,
+    offsetof(Rtc__EventLogs, n_events),
+    offsetof(Rtc__EventLogs, events),
+    &rtc__event_log__descriptor,
+    NULL,
+    0,             /* flags */
+    0,NULL,NULL    /* reserved1,reserved2, etc */
+  },
+};
+static const unsigned rtc__event_logs__field_indices_by_name[] = {
+  0,   /* field[0] = events */
+};
+static const ProtobufCIntRange rtc__event_logs__number_ranges[1 + 1] =
+{
+  { 1, 0 },
+  { 0, 1 }
+};
+const ProtobufCMessageDescriptor rtc__event_logs__descriptor =
+{
+  PROTOBUF_C__MESSAGE_DESCRIPTOR_MAGIC,
+  "rtc.EventLogs",
+  "EventLogs",
+  "Rtc__EventLogs",
+  "rtc",
+  sizeof(Rtc__EventLogs),
+  1,
+  rtc__event_logs__field_descriptors,
+  rtc__event_logs__field_indices_by_name,
+  1,  rtc__event_logs__number_ranges,
+  (ProtobufCMessageInit) rtc__event_logs__init,
   NULL,NULL,NULL    /* reserved[123] */
 };
 static const ProtobufCEnumValue rtc__ice_policy__enum_values_by_number[7] =

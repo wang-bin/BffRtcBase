@@ -11,11 +11,11 @@
 namespace bff {
 
 // 通话事件上报：校时前进内存队列，发送失败落盘，下次带 room_id 再发。
-// App 侧 onEvent 由业务自行触发，不经本类回调。
+// flush 时按 EventLogs 批量交给信令；App 侧 onEvent 由业务自行触发，不经本类回调。
 class EventLogger {
 public:
     // 返回 true 表示已交给信令发送；false 则落盘等待后续 flush。
-    using SendFn = std::function<bool(const Rtc__EventLog&)>;
+    using SendFn = std::function<bool(const Rtc__EventLogs&)>;
 
     static EventLogger& shared();
 
