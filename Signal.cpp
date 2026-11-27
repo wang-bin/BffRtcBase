@@ -235,10 +235,32 @@ static string signalRequestToString(const Rtc__SignalRequest& msg) {
             return string("Upload: filename=") + name + " content=" + std::to_string(n);
         }
         case RTC__SIGNAL_REQUEST__MESSAGE_EVENT_LOG: {
+            // 对齐 iOS/Android：只打关键字段；channel/ext_num/trace_id/msg_id 为 0 时不打印
             const auto* logs = msg.event_log;
             const size_t n = logs ? logs->n_events : 0;
-            return "EventLogs: count=" + std::to_string(n) + " "
-                + pbJson(logs ? &logs->base : nullptr);
+            string s = "EventLogs: count=" + std::to_string(n);
+            for (size_t i = 0; i < n; ++i) {
+                const auto* e = logs->events[i];
+                if (!e) {
+                    continue;
+                }
+                s += " [" + std::to_string(static_cast<int>(e->event_type))
+                    + " time=" + std::to_string(e->event_time);
+                if (e->channel != RTC__CHANNEL__CHANNEL_SFU) {
+                    s += " channel=" + std::to_string(static_cast<int>(e->channel));
+                }
+                if (e->trace_id != 0) {
+                    s += " trace_id=" + std::to_string(e->trace_id);
+                }
+                if (e->msg_id != 0) {
+                    s += " msg_id=" + std::to_string(e->msg_id);
+                }
+                if (e->ext_num != 0) {
+                    s += " ext_num=" + std::to_string(e->ext_num);
+                }
+                s += ']';
+            }
+            return s;
         }
         case RTC__SIGNAL_REQUEST__MESSAGE_VAD:
             return "Vad: " + pbJson(msg.vad ? &msg.vad->base : nullptr);
@@ -1397,7 +1419,10 @@ void Signal::sendJoin(int channel) {
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_JOIN;
     req.join = &join.opts;
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_JOIN_REQ, eventChannel(channel));
+    if (req.id == 0) {
+        req.id = d->msg_id.fetch_add(1);
+    }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_JOIN_REQ, eventChannel(channel), nullopt, {}, 0, 0, 0, req.id);
     sendRequest(req, true);
 }
 
@@ -1450,11 +1475,11 @@ void Signal::offer(const std::string& sdp, int channel) {
     const auto ch = eventChannel(channel);
     // ext_num: 明文 SDP 长度（压缩前后语义一致，便于分析）
     const int64_t sdpLen = static_cast<int64_t>(sdp.size());
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_OFFER_REQ, ch, sdpLen);
     // 先分配 id 并登记，再发送，避免 RESPONSE 抢先到达漏报 OFFER_RESP
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_OFFER_REQ, ch, sdpLen, {}, 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_OFFER_RESP, ch, sdpLen);
     // Mesh publish/subscribe may offer before the peer has joined (814 no selected node).
     sendRequest(req);
@@ -1483,10 +1508,10 @@ void Signal::answer(const std::string& sdp, int channel) {
     req.answer = &answer;
     const auto ch = eventChannel(channel);
     const int64_t sdpLen = static_cast<int64_t>(sdp.size());
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ANSWER_REQ, ch, sdpLen);
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ANSWER_REQ, ch, sdpLen, {}, 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_ANSWER_RESP, ch, sdpLen);
     sendRequest(req, true);
 }
@@ -1498,10 +1523,10 @@ void Signal::negotiation(bool negotiation, int channel) {
     req.negotiate = negotiation ? 1 : 0;
     const auto ch = eventChannel(channel);
     const int64_t extNum = negotiation ? 1 : 0;
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NEGOTIATE_REQ, ch, extNum);
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NEGOTIATE_REQ, ch, extNum, {}, 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP, ch, extNum);
     requestOrAgain(req);
 }
@@ -1519,10 +1544,11 @@ void Signal::subscribe(bool audio, bool video, int channel) {
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_SUBSCRIBE;
     req.subscribe = &subscribe;
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SUBSCRIBE_REQ, eventChannel(channel));
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SUBSCRIBE_REQ, eventChannel(channel), nullopt, {}, 0, 0, 0,
+                              req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_SUBSCRIBE_RESP, eventChannel(channel));
     sendRequest(req);
     // ws 可能未连接，则 join 时用 autoSubscribe 补上.
@@ -1566,10 +1592,10 @@ void Signal::nodeRtts(const std::vector<std::pair<std::string, int>>& rtts, int 
     for (const auto& [ip, rtt] : rtts) {
         rttsArr.push_back({{"ip", ip}, {"rtt", rtt < 0 ? 0 : rtt}});
     }
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODE_RTTS_REQ, ch, nRtts, rttsArr.dump());
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODE_RTTS_REQ, ch, nRtts, rttsArr.dump(), 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_NODE_RTTS_RESP, ch, nRtts);
     sendRequest(req);
 }
@@ -1590,10 +1616,10 @@ void Signal::mute(bool on, uint32_t rtpTime, bool video, int channel) {
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_MUTED;
     req.muted = &muted;
     // recreate 重连会在 publish 里发送静音；先占 id 再发，避免漏报 MUTED_RESP
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_MUTED_REQ, eventChannel(channel));
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_MUTED_REQ, eventChannel(channel), nullopt, {}, 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_MUTED_RESP, eventChannel(channel));
     requestOrAgain(req);
 }
@@ -1607,10 +1633,11 @@ void Signal::selectChannel(int select, int channel) {
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_SELECT_CHANNEL;
     req.select_channel = &selectChannel;
     const auto selected = eventChannel(select);
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_REQ, selected, channelExtNum(selected));
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_REQ, selected, channelExtNum(selected), {}, 0, 0, 0,
+                              req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_RESP, selected, channelExtNum(selected));
     requestOrAgain(req);
 }
@@ -2093,10 +2120,11 @@ uint32_t Signal::sendLeave() {
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_LEAVE;
     req.leave = &leave;
     // 离开只走 SFU；先占 id 再发，RESPONSE 到达时记 LEAVE_RESP
-    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_LEAVE_REQ);
     if (req.id == 0) {
         req.id = d->msg_id.fetch_add(1);
     }
+    EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_LEAVE_REQ, RTC__CHANNEL__CHANNEL_SFU, nullopt, {}, 0, 0, 0,
+                              req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_LEAVE_RESP, RTC__CHANNEL__CHANNEL_SFU);
     if (sendRequest(req)) {
         return req.id;
