@@ -40,6 +40,7 @@ struct PendingEvent {
     string extJson;
     Rtc__Channel channel = RTC__CHANNEL__CHANNEL_SFU;
     int64_t rawTimeMs = 0; // 未加 clockOffset 的墙钟
+    int64_t traceId = 0;   // 信令 response.trace_id，NOTIFY 等透传
     string roomId;
     string peerId;
 };
@@ -51,6 +52,7 @@ Rtc__EventLog MakeEventLog(PendingEvent& e, int64_t offset) {
     msg.event_type = e.type;
     msg.event_time = e.rawTimeMs + offset;
     msg.err_code = e.errCode;
+    msg.trace_id = e.traceId;
     if (e.extNum) {
         msg.ext_num = *e.extNum;
     }
@@ -241,7 +243,8 @@ void EventLogger::hangup(Rtc__HangupReason reason) {
     log(RTC__EVENT_TYPE__EVENT_HANGUP, RTC__CHANNEL__CHANNEL_SFU, static_cast<int64_t>(reason));
 }
 
-void EventLogger::log(Rtc__EventType type, Rtc__Channel channel, optional<int64_t> extNum, string extJson, int32_t errCode, int64_t eventTimeMs) {
+void EventLogger::log(Rtc__EventType type, Rtc__Channel channel, optional<int64_t> extNum, string extJson,
+                      int32_t errCode, int64_t eventTimeMs, int64_t traceId) {
     PendingEvent e{
         .type = type,
         .errCode = errCode,
@@ -249,6 +252,7 @@ void EventLogger::log(Rtc__EventType type, Rtc__Channel channel, optional<int64_
         .extJson = std::move(extJson),
         .channel = channel,
         .rawTimeMs = eventTimeMs > 0 ? eventTimeMs : WallNowMs(),
+        .traceId = traceId,
     };
     {
         const scoped_lock lock(d->mtx);

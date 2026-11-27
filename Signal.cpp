@@ -1655,9 +1655,11 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
 
     bool resetReconn = true;
     SignalListener* listener = listenerForChannel(static_cast<int>(signalResponse->channel));
-    // 对齐 ObjC：=> (id:channel): <type>: ...
-    char prefixBuf[64];
-    snprintf(prefixBuf, sizeof(prefixBuf), "=> (%u:%u):", signalResponse->id, signalResponse->channel);
+    // 对齐 ObjC：trace_id => (id:channel): <type>: ...
+    char prefixBuf[96];
+    snprintf(prefixBuf, sizeof(prefixBuf), "%lld => (%u:%u):",
+             static_cast<long long>(signalResponse->trace_id),
+             signalResponse->id, signalResponse->channel);
     const string prefix = prefixBuf;
 
     switch (signalResponse->message_case) {
@@ -1714,9 +1716,11 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             if (sdp == d->last_offer) {
                 LOGW("offer sdp not changed, ignore");
             } else {
+                // 透传信令 response.trace_id，便于与服务端链路对齐
                 EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_OFFER_NOTIFY,
                                          eventChannel(static_cast<int>(signalResponse->channel)),
-                                         static_cast<int64_t>(sdp.size()));
+                                         static_cast<int64_t>(sdp.size()), {}, 0, 0,
+                                         signalResponse->trace_id);
                 if (listener) {
                     listener->onOffer(sdp);
                 }
@@ -1734,7 +1738,8 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             if (!sdp.empty()) {
                 EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ANSWER_NOTIFY,
                                          eventChannel(static_cast<int>(signalResponse->channel)),
-                                         static_cast<int64_t>(sdp.size()));
+                                         static_cast<int64_t>(sdp.size()), {}, 0, 0,
+                                         signalResponse->trace_id);
                 listener->onAnswer(sdp);
             } else {
                 ERROR("answer sdp empty after resolve");
@@ -1765,7 +1770,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             }
             const int64_t nIps = static_cast<int64_t>(ipsArr.size());
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODELIST_NOTIFY, RTC__CHANNEL__CHANNEL_SFU,
-                                      nIps, ipsArr.dump());
+                                      nIps, ipsArr.dump(), 0, 0, signalResponse->trace_id);
             if (signalResponse->node_list) {
                 std::vector<std::string> nodes;
                 nodes.reserve(signalResponse->node_list->n_ips);
@@ -1799,7 +1804,8 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             if (signalResponse->added_track) {
                 EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ADDED_TRACK_NOTIFY,
                                           eventChannel(static_cast<int>(signalResponse->channel)),
-                                          static_cast<int64_t>(signalResponse->added_track->n_tracks));
+                                          static_cast<int64_t>(signalResponse->added_track->n_tracks),
+                                          {}, 0, 0, signalResponse->trace_id);
                 if (listener) {
                     listener->onAddTrack(signalResponse->added_track);
                     for (size_t i = 0; i < signalResponse->added_track->n_tracks; ++i) {
@@ -1816,7 +1822,8 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             if (signalResponse->removed_track) {
                 EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_NOTIFY,
                                           eventChannel(static_cast<int>(signalResponse->channel)),
-                                          static_cast<int64_t>(signalResponse->removed_track->n_tracks));
+                                          static_cast<int64_t>(signalResponse->removed_track->n_tracks),
+                                          {}, 0, 0, signalResponse->trace_id);
                 if (listener) {
                     listener->onRemoveTracks(signalResponse->removed_track);
                 }
@@ -1827,7 +1834,8 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             if (signalResponse->left) {
                 EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_LEFT_NOTIFY,
                                           eventChannel(static_cast<int>(signalResponse->channel)),
-                                          static_cast<int64_t>(signalResponse->left->reason));
+                                          static_cast<int64_t>(signalResponse->left->reason),
+                                          {}, 0, 0, signalResponse->trace_id);
                 if (listener) {
                     listener->onLeaved(signalResponse->left);
                 }
@@ -1887,7 +1895,8 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             // 对端推送的协商通知，与本端请求的 NEGOTIATE_RESP 分开
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NEGOTIATE_NOTIFY,
                                       eventChannel(static_cast<int>(signalResponse->channel)),
-                                      signalResponse->negotiate ? 1 : 0);
+                                      signalResponse->negotiate ? 1 : 0, {}, 0, 0,
+                                      signalResponse->trace_id);
             if (listener) {
                 listener->onNegotiation(signalResponse->negotiate != 0);
             }

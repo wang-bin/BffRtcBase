@@ -32,10 +32,11 @@ public:
     std::optional<int64_t> clockOffset();
     void flush();
 
-    // channel：SFU/Mesh 通道（0-SFU, 1-MESH）；extNum 无约定则不传；errCode 少用，放在可选参数末尾
+    // channel：SFU/Mesh 通道（0-SFU, 1-MESH）；extNum 无约定则不传；errCode 少用；
+    // traceId：透传信令 response 的 trace_id（NOTIFY 等），默认 0
     void log(Rtc__EventType type, Rtc__Channel channel = RTC__CHANNEL__CHANNEL_SFU,
              std::optional<int64_t> extNum = std::nullopt, std::string extJson = {},
-             int32_t errCode = 0, int64_t eventTimeMs = 0);
+             int32_t errCode = 0, int64_t eventTimeMs = 0, int64_t traceId = 0);
 
     void invite();
     void ringing();
