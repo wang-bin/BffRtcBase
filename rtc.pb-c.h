@@ -341,213 +341,527 @@ typedef enum _Rtc__EventType {
    * 初始化与预连
    */
   /*
-   * 初始化，ext_num: SDK 版本，ext_json: 系统类型、版本、角色等
+   * 客户端 初始化，ext_num: SDK 版本，ext_json: 系统类型、版本、角色等
    */
   RTC__EVENT_TYPE__EVENT_INIT = 1001,
   /*
-   * 网络类型，ext_num: 网络类型 (1-WiFi, 3-3G, 4-4G, 5-5G)
+   * 客户端 网络类型，ext_num: 网络类型 (1-WiFi, 3-3G, 4-4G, 5-5G)
    */
   RTC__EVENT_TYPE__EVENT_NET_TYPE = 1002,
   /*
-   * 兜底节点测速 (可选，单节点可跳过)
+   * 客户端 兜底节点测速 (可选，单节点可跳过)
    */
   RTC__EVENT_TYPE__EVENT_BOOT_NODE_PROBE = 1003,
   /*
-   * 兜底节点选中 (可选，单节点可跳过)
+   * 客户端 兜底节点选中 (可选，单节点可跳过)
    */
   RTC__EVENT_TYPE__EVENT_BOOT_NODE_SELECTED = 1004,
   /*
-   * 节点列表请求
+   * 客户端 发送 NodeList HTTP 请求
    */
   RTC__EVENT_TYPE__EVENT_NODELIST_REQ = 1005,
   /*
-   * 节点列表响应
+   * 客户端 收到 NodeList HTTP 响应
    */
   RTC__EVENT_TYPE__EVENT_NODELIST_RESP = 1006,
   /*
-   * 预连开始
+   * 客户端 预连开始
    */
   RTC__EVENT_TYPE__EVENT_PRE_CONN_START = 1007,
   /*
-   * 预连结束
+   * 客户端 预连结束
    */
   RTC__EVENT_TYPE__EVENT_PRE_CONN_END = 1008,
   /*
-   * 加入/离开
+   * 信令连接
    */
   /*
-   * 信令连接开始，ext_num: 第几次连接
+   * 客户端 信令连接开始，ext_num: 第几次连接
    */
-  RTC__EVENT_TYPE__EVENT_SIG_CONN_START = 2001,
+  RTC__EVENT_TYPE__EVENT_SIG_CONN_START = 1101,
   /*
-   * 信令连接结束，ext_num: 协议 (1-TCP/WS, 2-UDP/QUIC)
+   * 服务端 信令连接结束，ext_num: 协议 (1-TCP/WS, 2-UDP/QUIC)
    */
-  RTC__EVENT_TYPE__EVENT_SIG_CONN_END = 2002,
+  RTC__EVENT_TYPE__EVENT_SIG_CONN_BIZ_END = 1103,
   /*
-   * 已加入信令节点，ext_num: 当前用户数
+   * 客户端 信令连接结束，ext_num: 协议 (1-TCP/WS, 2-UDP/QUIC)
    */
-  RTC__EVENT_TYPE__EVENT_SIG_JOINED = 2003,
+  RTC__EVENT_TYPE__EVENT_SIG_CONN_END = 1104,
   /*
-   * 对方已加入信令节点，ext_num: 当前用户数
-   */
-  RTC__EVENT_TYPE__EVENT_REMOTE_SIG_JOINED = 2004,
-  /*
-   * 收到节点列表，ext_num: 节点数量，ext_json: 节点列表
-   */
-  RTC__EVENT_TYPE__EVENT_NODELIST_NOTIFY = 2005,
-  /*
-   * 发送 NodeRTTs，ext_num: 节点数量，ext_json: 节点 RTTs
-   */
-  RTC__EVENT_TYPE__EVENT_NODE_RTTS_REQ = 2006,
-  /*
-   * NodeRTTs 信令响应，ext_num: 节点数量
-   */
-  RTC__EVENT_TYPE__EVENT_NODE_RTTS_RESP = 2007,
-  /*
-   * 收到对方 NodeRTTs，ext_num: 节点数量
-   */
-  RTC__EVENT_TYPE__EVENT_REMOTE_NODE_RTTS = 2008,
-  /*
-   * 加入媒体节点，ext_json: 详细参数
-   */
-  RTC__EVENT_TYPE__EVENT_JOIN_REQ = 2009,
-  /*
-   * 已加入媒体节点，ext_num: 更新用户数量，ext_json: 加入的媒体节点ID
-   */
-  RTC__EVENT_TYPE__EVENT_JOIN_RESP = 2010,
-  /*
-   * 对方已加入媒体节点，ext_num: 更新用户数量，ext_json: 对方ID与媒体节点ID
-   */
-  RTC__EVENT_TYPE__EVENT_REMOTE_JOINED = 2011,
-  /*
-   * 选中的媒体节点，ext_json: 节点ID，此事件仅在服务端触发
-   */
-  RTC__EVENT_TYPE__EVENT_SELECTED_NODE = 2012,
-  /*
-   * 发送 Leave，ext_num: 离开原因（CloseReason)
-   */
-  RTC__EVENT_TYPE__EVENT_LEAVE_REQ = 2013,
-  /*
-   * Leave 信令响应
-   */
-  RTC__EVENT_TYPE__EVENT_LEAVE_RESP = 2014,
-  /*
-   * 已离开信令/媒体节点，ext_num: 离开原因（CloseReason)
-   */
-  RTC__EVENT_TYPE__EVENT_LEFT_NOTIFY = 2015,
-  /*
-   * SDP 协商
+   * 加入信令节点
    */
   /*
-   * 发送 Offer，ext_num: SDP 长度
+   * 服务端 BIZ 开始 SigJoined，ext_num: 当前用户数，ext_json: 用户ID列表
    */
-  RTC__EVENT_TYPE__EVENT_OFFER_REQ = 3001,
+  RTC__EVENT_TYPE__EVENT_SIG_JOINED_BIZ_START = 1201,
   /*
-   * Offer 信令响应，ext_num: SDP 长度
+   * 服务端 BIZ 结束 SigJoined，ext_num: 当前用户数
    */
-  RTC__EVENT_TYPE__EVENT_OFFER_RESP = 3002,
+  RTC__EVENT_TYPE__EVENT_SIG_JOINED_BIZ_END = 1202,
   /*
-   * 收到对方 Offer，ext_num: SDP 长度
+   * 客户端 收到 Joined 信令节点，ext_num: 当前用户数
    */
-  RTC__EVENT_TYPE__EVENT_OFFER_NOTIFY = 3003,
+  RTC__EVENT_TYPE__EVENT_SIG_JOINED = 1250,
   /*
-   * 发送 Answer，ext_num: SDP 长度
+   * 客户端 收到对方 Joined 信令节点，ext_num: 当前用户数
    */
-  RTC__EVENT_TYPE__EVENT_ANSWER_REQ = 3004,
+  RTC__EVENT_TYPE__EVENT_REMOTE_SIG_JOINED = 1251,
   /*
-   * Answer 信令响应，ext_num: SDP 长度
+   * 下发节点列表
    */
-  RTC__EVENT_TYPE__EVENT_ANSWER_RESP = 3005,
   /*
-   * 收到对方 Answer，ext_num: SDP 长度
+   * 服务端 BIZ 开始 NodeList，ext_num: 节点数量，ext_json: 节点列表
    */
-  RTC__EVENT_TYPE__EVENT_ANSWER_NOTIFY = 3006,
+  RTC__EVENT_TYPE__EVENT_NODELIST_BIZ_START = 1301,
   /*
-   * 发送 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   * 服务端 BIZ 结束 NodeList，ext_num: 节点数量
    */
-  RTC__EVENT_TYPE__EVENT_NEGOTIATE_REQ = 3007,
+  RTC__EVENT_TYPE__EVENT_NODELIST_BIZ_END = 1302,
   /*
-   * Negotiate 信令响应，ext_num: ICE是否重启（0-不重启，1-重启）
+   * 客户端 收到 NodeList，ext_num: 节点数量
    */
-  RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP = 3008,
+  RTC__EVENT_TYPE__EVENT_NODELIST_RECV = 1350,
   /*
-   * 收到对方 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   * 交换节点 RTT
    */
-  RTC__EVENT_TYPE__EVENT_NEGOTIATE_NOTIFY = 3009,
+  /*
+   * 客户端 发送 NodeRtts 请求，ext_num: 节点数量，ext_json: 节点 RTTs
+   */
+  RTC__EVENT_TYPE__EVENT_NODE_RTTS_REQ = 2101,
+  /*
+   * 服务端 BIZ 开始 NodeRtts，ext_num: 节点数量
+   */
+  RTC__EVENT_TYPE__EVENT_NODE_RTTS_BIZ_START = 2102,
+  /*
+   * 服务端 BIZ 结束 NodeRtts，ext_num: 节点数量
+   */
+  RTC__EVENT_TYPE__EVENT_NODE_RTTS_BIZ_END = 2103,
+  /*
+   * 客户端 收到 NodeRtts 响应，ext_num: 节点数量
+   */
+  RTC__EVENT_TYPE__EVENT_NODE_RTTS_RESP = 2150,
+  /*
+   * 客户端 收到对方 NodeRtts，ext_num: 节点数量
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_NODE_RTTS = 2151,
+  /*
+   * 加入媒体节点
+   */
+  /*
+   * 客户端 发送 Join 请求
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_REQ = 2201,
+  /*
+   * 服务端 BIZ 开始 Join，ext_json: 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_BIZ_START = 2202,
+  /*
+   * 服务端 NLB 开始 Join，ext_num: 媒体节点类型，ext_json: 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_NLB_START = 2203,
+  /*
+   * 服务端 NLB 结束 Join，ext_json: 媒体节点信息
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_NLB_END = 2204,
+  /*
+   * 服务端 BIZ 已分配媒体节点，ext_json: 媒体节点ID
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_BIZ_ALLOCATED = 2205,
+  /*
+   * 服务端 SFU 开始 Join
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_SFU_START = 2206,
+  /*
+   * 服务端 SFU 结束 Join
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_SFU_END = 2207,
+  /*
+   * 服务端 Mesh 开始 Join
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_MESH_START = 2208,
+  /*
+   * 服务端 Mesh 结束 Join
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_MESH_END = 2209,
+  /*
+   * 服务端 BIZ 结束 Join
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_BIZ_END = 2210,
+  /*
+   * 客户端 收到 Join 响应，ext_num: 更新用户数量，ext_json: 已加入的媒体节点ID
+   */
+  RTC__EVENT_TYPE__EVENT_JOIN_RESP = 2250,
+  /*
+   * 客户端 收到对方 Joined 媒体节点，ext_json: 对方ID与已加入的媒体节点ID
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_JOINED = 2251,
+  /*
+   * 主动离开房间
+   */
+  /*
+   * 客户端 发送 Leave 请求，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEAVE_REQ = 2301,
+  /*
+   * 服务端 BIZ 开始处理 Leave 请求，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEAVE_BIZ_START = 2302,
+  /*
+   * 服务端 BIZ 结束处理 Leave 请求，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEAVE_BIZ_END = 2303,
+  /*
+   * 服务端 SFU 开始处理 Leave 请求，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEAVE_SFU_START = 2304,
+  /*
+   * 服务端 SFU 结束处理 Leave 请求，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEAVE_SFU_END = 2305,
+  /*
+   * 服务端 Mesh 开始处理 Leave 请求，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEAVE_MESH_START = 2306,
+  /*
+   * 服务端 Mesh 结束处理 Leave 请求，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEAVE_MESH_END = 2307,
+  /*
+   * 客户端 收到 Leave 响应
+   */
+  RTC__EVENT_TYPE__EVENT_LEAVE_RESP = 2350,
+  /*
+   * 客户端 收到对方 Left，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_LEFT = 2351,
+  /*
+   * 被动离开房间
+   */
+  /*
+   * 服务端 SFU Left 开始，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEFT_SFU_START = 2321,
+  /*
+   * 服务端 SFU Left 结束，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEFT_SFU_END = 2322,
+  /*
+   * 服务端 Mesh Left 开始，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEFT_MESH_START = 2323,
+  /*
+   * 服务端 Mesh Left 结束，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEFT_MESH_END = 2324,
+  /*
+   * 服务端 BIZ Left 开始，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEFT_BIZ_START = 2325,
+  /*
+   * 服务端 BIZ Left 结束，ext_num: 离开原因（CloseReason)
+   */
+  RTC__EVENT_TYPE__EVENT_LEFT_BIZ_END = 2326,
+  /*
+   * SDP 协商：Offer
+   */
+  /*
+   * 客户端 发送 Offer 请求，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_OFFER_REQ = 3101,
+  /*
+   * 服务端 BIZ 开始 Offer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_OFFER_BIZ_START = 3102,
+  /*
+   * 服务端 BIZ 结束 Offer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_OFFER_BIZ_END = 3103,
+  /*
+   * 服务端 SFU 开始 Offer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_OFFER_SFU_START = 3104,
+  /*
+   * 服务端 SFU 结束 Offer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_OFFER_SFU_END = 3105,
+  /*
+   * 服务端 Mesh 开始 Offer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_OFFER_MESH_START = 3106,
+  /*
+   * 服务端 Mesh 结束 Offer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_OFFER_MESH_END = 3107,
+  /*
+   * 客户端 收到 Offer 响应，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_OFFER_RESP = 3150,
+  /*
+   * 客户端 收到对方 Offer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_OFFER = 3151,
+  /*
+   * SDP 协商：Answer
+   */
+  /*
+   * 客户端 发送 Answer 请求，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_ANSWER_REQ = 3201,
+  /*
+   * 服务端 BIZ 开始 Answer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_ANSWER_BIZ_START = 3202,
+  /*
+   * 服务端 BIZ 结束 Answer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_ANSWER_BIZ_END = 3203,
+  /*
+   * 服务端 SFU 开始 Answer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_ANSWER_SFU_START = 3204,
+  /*
+   * 服务端 SFU 结束 Answer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_ANSWER_SFU_END = 3205,
+  /*
+   * 服务端 Mesh 开始 Answer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_ANSWER_MESH_START = 3206,
+  /*
+   * 服务端 Mesh 结束 Answer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_ANSWER_MESH_END = 3207,
+  /*
+   * 客户端 收到 Answer 响应，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_ANSWER_RESP = 3250,
+  /*
+   * 客户端 收到对方 Answer，ext_num: SDP 长度
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_ANSWER = 3251,
+  /*
+   * SDP 协商：Negotiate
+   */
+  /*
+   * 客户端 发送 Negotiate 请求，ext_num: ICE是否重启（0-不重启，1-重启）
+   */
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_REQ = 3301,
+  /*
+   * 服务端 BIZ 开始 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   */
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_BIZ_START = 3302,
+  /*
+   * 服务端 BIZ 结束 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   */
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_BIZ_END = 3303,
+  /*
+   * 服务端 SFU 开始 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   */
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_SFU_START = 3304,
+  /*
+   * 服务端 SFU 结束 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   */
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_SFU_END = 3305,
+  /*
+   * 服务端 Mesh 开始 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   */
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_MESH_START = 3306,
+  /*
+   * 服务端 Mesh 结束 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   */
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_MESH_END = 3307,
+  /*
+   * 客户端 收到 Negotiate 响应，ext_num: ICE是否重启（0-不重启，1-重启）
+   */
+  RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP = 3350,
+  /*
+   * 客户端 收到对方 Negotiate，ext_num: ICE是否重启（0-不重启，1-重启）
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_NEGOTIATE = 3351,
   /*
    * 媒体连接
    */
   /*
-   * PeerConnection 状态，ext_num: 状态 (PcState)
+   * 客户端 PeerConnection 状态，ext_num: 状态 (PcState)
    */
   RTC__EVENT_TYPE__EVENT_PC_STATE = 4001,
   /*
-   * ICE 状态，ext_num: 状态 (IceState)
+   * 客户端 ICE 状态，ext_num: 状态 (IceState)
    */
   RTC__EVENT_TYPE__EVENT_ICE_STATE = 4002,
   /*
-   * DataChannel 状态，ext_num: 状态 (1-打开, 2-关闭)
+   * 客户端 DataChannel 状态，ext_num: 状态 (1-打开, 2-关闭)
    */
   RTC__EVENT_TYPE__EVENT_DC_STATE = 4003,
   /*
-   * 已选中的 Candidate，ext_json: IP、端口和协议等
-   */
-  RTC__EVENT_TYPE__EVENT_SELECTED_CANDIDATE = 4004,
-  /*
-   * 发送 SelectChannel，ext_num: 通道（0=SFU，1=Mesh）
-   */
-  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_REQ = 4005,
-  /*
-   * SelectChannel 信令响应，ext_num: 通道（0=SFU，1=Mesh）
-   */
-  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_RESP = 4006,
-  /*
-   * 收到对方 SelectChannel，ext_num: 通道（0=SFU，1=Mesh）
-   */
-  RTC__EVENT_TYPE__EVENT_REMOTE_SELECT_CHANNEL = 4007,
-  /*
-   * 已选中的 Channel，ext_num: 通道（0=SFU，1=Mesh）
-   */
-  RTC__EVENT_TYPE__EVENT_SELECTED_CHANNEL = 4008,
-  /*
-   * 媒体数据
+   * 媒体连接/开始
    */
   /*
-   * 发送 Muted，ext_json: 详细参数
+   * 客户端 媒体连接开始，PC 首次 New/Connecting 触发，ext_num: 状态 (PcState)
    */
-  RTC__EVENT_TYPE__EVENT_MUTED_REQ = 5001,
+  RTC__EVENT_TYPE__EVENT_MEDIA_START = 4201,
   /*
-   * Muted 信令响应，ext_json: 详细参数
+   * 客户端 媒体连接结束，PC 首次 Connected/Failed/Closed 触发，ext_num: 状态 (PcState)，ext_json: 选中的 Candidate 信息（IP、端口和协议等）
    */
-  RTC__EVENT_TYPE__EVENT_MUTED_RESP = 5002,
+  RTC__EVENT_TYPE__EVENT_MEDIA_END = 4202,
   /*
-   * 发送 Subscribe，ext_json: 详细参数
+   * 服务端 SFU 媒体连接开始，PC 首次 New/Connecting 触发，ext_num: 状态 (PcState)
    */
-  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_REQ = 5003,
+  RTC__EVENT_TYPE__EVENT_MEDIA_SFU_START = 4203,
   /*
-   * Subscribe 信令响应，ext_json: 详细参数
+   * 服务端 SFU 媒体连接结束，PC 首次 Connected/Failed/Closed 触发， ext_num: 状态 (PcState)，ext_json: 选中的 Candidate 信息（IP、端口和协议等）
    */
-  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_RESP = 5004,
+  RTC__EVENT_TYPE__EVENT_MEDIA_SFU_END = 4204,
   /*
-   * 已添加媒体轨道，ext_num: 轨道数量，ext_json 详细参数
+   * 通道选择
    */
-  RTC__EVENT_TYPE__EVENT_ADDED_TRACK_NOTIFY = 5005,
   /*
-   * 已移除媒体轨道，ext_num: 轨道数量，ext_json 详细参数
+   * 客户端 发送 SelectChannel，ext_num: 通道（0=SFU，1=Mesh）
    */
-  RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_NOTIFY = 5006,
+  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_REQ = 4301,
   /*
-   * 收到首个音频包，ext_num: RTP 时间戳
+   * 服务端 BIZ 开始 SelectChannel，ext_num: 通道（0=SFU，1=Mesh）
    */
-  RTC__EVENT_TYPE__EVENT_FIRST_AUDIO_PACKET = 5007,
+  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_BIZ_START = 4302,
   /*
-   * 收到首个视频包，ext_num: RTP 时间戳
+   * 服务端 BIZ 结束 SelectChannel，ext_num: 通道（0=SFU，1=Mesh）
    */
-  RTC__EVENT_TYPE__EVENT_FIRST_VIDEO_PACKET = 5008,
+  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_BIZ_END = 4303,
   /*
-   * 对方媒体就绪 (非静音/黑帧，UI 切换)
+   * 客户端 收到 SelectChannel 响应，ext_num: 通道（0=SFU，1=Mesh）
    */
-  RTC__EVENT_TYPE__EVENT_REMOTE_MEDIA_READY = 5009,
+  RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_RESP = 4350,
+  /*
+   * 客户端 收到对方 SelectChannel，ext_num: 通道（0=SFU，1=Mesh）
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_SELECT_CHANNEL = 4351,
+  /*
+   * 客户端 已选中的 Channel，ext_num: 通道（0=SFU，1=Mesh）
+   */
+  RTC__EVENT_TYPE__EVENT_SELECTED_CHANNEL = 4352,
+  /*
+   * 音视频首包
+   */
+  /*
+   * 客户端 收到首个音频包，ext_num: RTP 时间戳
+   */
+  RTC__EVENT_TYPE__EVENT_FIRST_AUDIO_PACKET = 5001,
+  /*
+   * 客户端 收到首个视频包，ext_num: RTP 时间戳
+   */
+  RTC__EVENT_TYPE__EVENT_FIRST_VIDEO_PACKET = 5002,
+  /*
+   * 客户端 收到对方媒体就绪 (非静音/黑帧，UI 切换)
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_MEDIA_READY = 5003,
+  /*
+   * Muted 静音/空帧
+   */
+  /*
+   * 客户端 发送 Muted 请求
+   */
+  RTC__EVENT_TYPE__EVENT_MUTED_REQ = 5101,
+  /*
+   * 服务端 BIZ Muted 开始，ext_json: 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_MUTED_BIZ_START = 5102,
+  /*
+   * 服务端 BIZ Muted 结束
+   */
+  RTC__EVENT_TYPE__EVENT_MUTED_BIZ_END = 5103,
+  /*
+   * 客户端 收到 Muted 响应
+   */
+  RTC__EVENT_TYPE__EVENT_MUTED_RESP = 5150,
+  /*
+   * 客户端 收到对方 Muted
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_MUTED = 5151,
+  /*
+   * 订阅/取消订阅媒体  轨道
+   */
+  /*
+   * 客户端 发送 Subscribe 请求
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_REQ = 5201,
+  /*
+   * 服务端 BIZ Subscribe 开始，ext_json: 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_BIZ_START = 5202,
+  /*
+   * 服务端 BIZ Subscribe 结束
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_BIZ_END = 5203,
+  /*
+   * 服务端 SFU Subscribe 开始
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_SFU_START = 5204,
+  /*
+   * 服务端 SFU Subscribe 结束
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_SFU_END = 5205,
+  /*
+   * 服务端 SFU Subscribe 开始
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_MESH_START = 5206,
+  /*
+   * 服务端 SFU Subscribe 结束
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_MESH_END = 5207,
+  /*
+   * 客户端 收到 Subscribe 信令响应
+   */
+  RTC__EVENT_TYPE__EVENT_SUBSCRIBE_RESP = 5250,
+  /*
+   * 客户端 收到对方 Subscribe
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_SUBSCRIBE = 5251,
+  /*
+   * 已添加轨道
+   */
+  /*
+   * 服务端 BIZ AddedTrack 开始，ext_num: 轨道数量，ext_json: 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_ADDED_TRACK_SFU_START = 5301,
+  /*
+   * 服务端 BIZ AddedTrack 结束，ext_num: 轨道数量
+   */
+  RTC__EVENT_TYPE__EVENT_ADDED_TRACK_SFU_END = 5302,
+  /*
+   * 服务端 BIZ AddedTrack 开始，ext_num: 轨道数量
+   */
+  RTC__EVENT_TYPE__EVENT_ADDED_TRACK_BIZ_START = 5303,
+  /*
+   * 服务端 BIZ AddedTrack 结束，ext_num: 轨道数量
+   */
+  RTC__EVENT_TYPE__EVENT_ADDED_TRACK_BIZ_END = 5304,
+  /*
+   * 客户端 收到对方 AddedTrack
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_ADDED_TRACK = 5351,
+  /*
+   * 已移除轨道
+   */
+  /*
+   * 服务端 SFU RemovedTrack 请求，ext_num: 轨道数量，ext_json: 详细参数
+   */
+  RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_SFU_START = 5401,
+  /*
+   * 服务端 SFU RemovedTrack 结束，ext_num: 轨道数量
+   */
+  RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_SFU_END = 5402,
+  /*
+   * 服务端 BIZ RemovedTrack 请求，ext_num: 轨道数量
+   */
+  RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_BIZ_START = 5403,
+  /*
+   * 服务端 BIZ RemovedTrack 结束，ext_num: 轨道数量
+   */
+  RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_BIZ_END = 5404,
+  /*
+   * 客户端 收到对方 RemovedTrack
+   */
+  RTC__EVENT_TYPE__EVENT_REMOTE_REMOVED_TRACK = 5451,
   /*
    * 呼叫相关（业务事件）
    */
@@ -812,8 +1126,7 @@ typedef enum {
   RTC__SIGNAL_RESPONSE__MESSAGE_STATES = 20,
   RTC__SIGNAL_RESPONSE__MESSAGE_CONFIG = 22,
   RTC__SIGNAL_RESPONSE__MESSAGE_TOKEN = 23,
-  RTC__SIGNAL_RESPONSE__MESSAGE_COMPRESSION = 24,
-  RTC__SIGNAL_RESPONSE__MESSAGE_ICE_STATE = 26
+  RTC__SIGNAL_RESPONSE__MESSAGE_COMPRESSION = 24
     PROTOBUF_C__FORCE_ENUM_TO_BE_INT_SIZE(RTC__SIGNAL_RESPONSE__MESSAGE__CASE)
 } Rtc__SignalResponse__MessageCase;
 
@@ -922,10 +1235,6 @@ struct  Rtc__SignalResponse
      * 服务端主动发送房间中所有人的音量
      */
     Rtc__Vad *vad;
-    /*
-     * 服务端通知客户端其 ICE 连接状态
-     */
-    Rtc__IceState ice_state;
     /*
      * 服务端 PeerConnection 连接状态
      */
@@ -1959,6 +2268,10 @@ struct  Rtc__EventLog
    */
   Rtc__EventType event_type;
   /*
+   * 事件名称，可选，默认为 EventType 字符串，事件类型与事件名称可以二选其一
+   */
+  char *event_name;
+  /*
    * 事件实际发生时间，毫秒级时间戳，Unix Time（1970-01-01 UTC 起的毫秒数）
    */
   int64_t event_time;
@@ -1977,7 +2290,7 @@ struct  Rtc__EventLog
 };
 #define RTC__EVENT_LOG__INIT \
  { PROTOBUF_C_MESSAGE_INIT (&rtc__event_log__descriptor) \
-, 0, 0, 0, 0, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, RTC__SOURCE__SOURCE_SERVER, RTC__CHANNEL__CHANNEL_SFU, RTC__EVENT_TYPE__EVENT_UNKNOWN, 0, 0, 0, (char *)protobuf_c_empty_string }
+, 0, 0, 0, 0, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, (char *)protobuf_c_empty_string, RTC__SOURCE__SOURCE_SERVER, RTC__CHANNEL__CHANNEL_SFU, RTC__EVENT_TYPE__EVENT_UNKNOWN, (char *)protobuf_c_empty_string, 0, 0, 0, (char *)protobuf_c_empty_string }
 
 
 /*

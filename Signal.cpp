@@ -230,7 +230,7 @@ static string signalRequestToString(const Rtc__SignalRequest& msg) {
             return string("Upload: filename=") + name + " content=" + std::to_string(n);
         }
         case RTC__SIGNAL_REQUEST__MESSAGE_EVENT_LOG: {
-            // 对齐 iOS/Android：只打关键字段；channel/ext_num/trace_id/msg_id 为 0 时不打印
+            // 对齐 iOS/Android：只打关键字段；channel/ext_num/trace_id/msg_id 为 0、ext_json 为空时不打印
             const auto* logs = msg.event_log;
             const size_t n = logs ? logs->n_events : 0;
             string s = "EventLogs: count=" + std::to_string(n);
@@ -252,6 +252,10 @@ static string signalRequestToString(const Rtc__SignalRequest& msg) {
                 }
                 if (e->ext_num != 0) {
                     s += " ext_num=" + std::to_string(e->ext_num);
+                }
+                if (e->ext_json && e->ext_json[0]) {
+                    s += " ext_json=";
+                    s += e->ext_json;
                 }
                 s += ']';
             }
@@ -1786,6 +1790,10 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             break;
         case RTC__SIGNAL_RESPONSE__MESSAGE_SUBSCRIBE: {
             LOGD("%s subscribe: %s", prefix.c_str(), pbJson(signalResponse->subscribe ? &signalResponse->subscribe->base : nullptr).c_str());
+            // 对端/服务端推送的 Subscribe，与本端 SUBSCRIBE_RESP 分开
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_SUBSCRIBE,
+                                      eventChannel(static_cast<int>(signalResponse->channel)),
+                                      nullopt, {}, 0, 0, signalResponse->trace_id);
             bool audio = false;
             bool video = false;
             if (signalResponse->subscribe) {
@@ -1821,7 +1829,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
                 LOGW("offer sdp not changed, ignore");
             } else {
                 // 透传信令 response.trace_id，便于与服务端链路对齐
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_OFFER_NOTIFY,
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_OFFER,
                                          eventChannel(static_cast<int>(signalResponse->channel)),
                                          static_cast<int64_t>(sdp.size()), {}, 0, 0,
                                          signalResponse->trace_id);
@@ -1840,7 +1848,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
                 break;
             }
             if (!sdp.empty()) {
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ANSWER_NOTIFY,
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_ANSWER,
                                          eventChannel(static_cast<int>(signalResponse->channel)),
                                          static_cast<int64_t>(sdp.size()), {}, 0, 0,
                                          signalResponse->trace_id);
@@ -1873,7 +1881,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
                 }
             }
             const int64_t nIps = static_cast<int64_t>(ipsArr.size());
-            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODELIST_NOTIFY, RTC__CHANNEL__CHANNEL_SFU,
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODELIST_RECV, RTC__CHANNEL__CHANNEL_SFU,
                                       nIps, ipsArr.dump(), 0, 0, signalResponse->trace_id);
             if (signalResponse->node_list) {
                 std::vector<std::string> nodes;
@@ -1906,7 +1914,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
         case RTC__SIGNAL_RESPONSE__MESSAGE_ADDED_TRACK:
             LOGD("%s addedTrack: %s", prefix.c_str(), pbJson(signalResponse->added_track ? &signalResponse->added_track->base : nullptr).c_str());
             if (signalResponse->added_track) {
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ADDED_TRACK_NOTIFY,
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_ADDED_TRACK,
                                           eventChannel(static_cast<int>(signalResponse->channel)),
                                           static_cast<int64_t>(signalResponse->added_track->n_tracks),
                                           {}, 0, 0, signalResponse->trace_id);
@@ -1924,7 +1932,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
         case RTC__SIGNAL_RESPONSE__MESSAGE_REMOVED_TRACK:
             LOGD("%s removedTrack: %s", prefix.c_str(), pbJson(signalResponse->removed_track ? &signalResponse->removed_track->base : nullptr).c_str());
             if (signalResponse->removed_track) {
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOVED_TRACK_NOTIFY,
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_REMOVED_TRACK,
                                           eventChannel(static_cast<int>(signalResponse->channel)),
                                           static_cast<int64_t>(signalResponse->removed_track->n_tracks),
                                           {}, 0, 0, signalResponse->trace_id);
@@ -1936,7 +1944,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
         case RTC__SIGNAL_RESPONSE__MESSAGE_LEFT:
             LOGD("%s left: %s", prefix.c_str(), pbJson(signalResponse->left ? &signalResponse->left->base : nullptr).c_str());
             if (signalResponse->left) {
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_LEFT_NOTIFY,
+                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_LEFT,
                                           eventChannel(static_cast<int>(signalResponse->channel)),
                                           static_cast<int64_t>(signalResponse->left->reason),
                                           {}, 0, 0, signalResponse->trace_id);
@@ -1950,9 +1958,6 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             if (listener) {
                 listener->onChangedPeerState(signalResponse->pc_state);
             }
-            break;
-        case RTC__SIGNAL_RESPONSE__MESSAGE_ICE_STATE:
-            LOGD("%s iceState: %d", prefix.c_str(), static_cast<int>(signalResponse->ice_state));
             break;
         case RTC__SIGNAL_RESPONSE__MESSAGE_STATS:
             LOGD("%s stats: %s", prefix.c_str(), signalResponse->stats ? signalResponse->stats : "");
@@ -1997,7 +2002,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
         case RTC__SIGNAL_RESPONSE__MESSAGE_NEGOTIATE:
             LOGD("%s negotiate: %d", prefix.c_str(), signalResponse->negotiate != 0);
             // 对端推送的协商通知，与本端请求的 NEGOTIATE_RESP 分开
-            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NEGOTIATE_NOTIFY,
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_NEGOTIATE,
                                       eventChannel(static_cast<int>(signalResponse->channel)),
                                       signalResponse->negotiate ? 1 : 0, {}, 0, 0,
                                       signalResponse->trace_id);
