@@ -1039,7 +1039,19 @@ public:
     std::unordered_map<int, SignalListener*> listeners;
     std::unordered_map<int, uint32_t> rtts;
 
+    // 客户端 SignalRequest.id：[1, kMaxClientMsgId]，到最大值后重置（proto：服务端用更大值）
+    static constexpr uint32_t kMaxClientMsgId = 1'000'000'000;
     std::atomic<uint32_t> msg_id{1};
+
+    uint32_t nextMsgId() {
+        uint32_t id = msg_id.load(memory_order::relaxed);
+        uint32_t next;
+        do {
+            next = id >= kMaxClientMsgId ? 1u : id + 1;
+        } while (!msg_id.compare_exchange_weak(id, next, memory_order::relaxed));
+        return id;
+    }
+
     std::atomic<uint64_t> mute_state_epoch{0};
     std::unordered_map<uint32_t, bool> important_reqs;
     // request id → RESPONSE 时要上报的 EventType + channel（SELECT_CHANNEL_RESP 等需带通道）
@@ -1420,7 +1432,7 @@ void Signal::sendJoin(int channel) {
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_JOIN;
     req.join = &join.opts;
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
     EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_JOIN_REQ, eventChannel(channel), nullopt, {}, 0, 0, 0, req.id);
     sendRequest(req, true);
@@ -1477,7 +1489,7 @@ void Signal::offer(const std::string& sdp, int channel) {
     const int64_t sdpLen = static_cast<int64_t>(sdp.size());
     // 先分配 id 并登记，再发送，避免 RESPONSE 抢先到达漏报 OFFER_RESP
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
     EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_OFFER_REQ, ch, sdpLen, {}, 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_OFFER_RESP, ch, sdpLen);
@@ -1509,7 +1521,7 @@ void Signal::answer(const std::string& sdp, int channel) {
     const auto ch = eventChannel(channel);
     const int64_t sdpLen = static_cast<int64_t>(sdp.size());
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
     EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_ANSWER_REQ, ch, sdpLen, {}, 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_ANSWER_RESP, ch, sdpLen);
@@ -1524,7 +1536,7 @@ void Signal::negotiation(bool negotiation, int channel) {
     const auto ch = eventChannel(channel);
     const int64_t extNum = negotiation ? 1 : 0;
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
     EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NEGOTIATE_REQ, ch, extNum, {}, 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_NEGOTIATE_RESP, ch, extNum);
@@ -1545,7 +1557,7 @@ void Signal::subscribe(bool audio, bool video, int channel) {
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_SUBSCRIBE;
     req.subscribe = &subscribe;
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
     EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SUBSCRIBE_REQ, eventChannel(channel), nullopt, {}, 0, 0, 0,
                               req.id);
@@ -1593,7 +1605,7 @@ void Signal::nodeRtts(const std::vector<std::pair<std::string, int>>& rtts, int 
         rttsArr.push_back({{"ip", ip}, {"rtt", rtt < 0 ? 0 : rtt}});
     }
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
     EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_NODE_RTTS_REQ, ch, nRtts, rttsArr.dump(), 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_NODE_RTTS_RESP, ch, nRtts);
@@ -1617,7 +1629,7 @@ void Signal::mute(bool on, uint32_t rtpTime, bool video, int channel) {
     req.muted = &muted;
     // recreate 重连会在 publish 里发送静音；先占 id 再发，避免漏报 MUTED_RESP
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
     EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_MUTED_REQ, eventChannel(channel), nullopt, {}, 0, 0, 0, req.id);
     trackRespEvent(req.id, RTC__EVENT_TYPE__EVENT_MUTED_RESP, eventChannel(channel));
@@ -1634,7 +1646,7 @@ void Signal::selectChannel(int select, int channel) {
     req.select_channel = &selectChannel;
     const auto selected = eventChannel(select);
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
     EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SELECT_CHANNEL_REQ, selected, channelExtNum(selected), {}, 0, 0, 0,
                               req.id);
@@ -2033,7 +2045,7 @@ void Signal::enumerateListeners(const std::function<void(int channel, SignalList
 
 bool Signal::sendRequest(Rtc__SignalRequest& req, bool important) {
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
 
     // 对齐 ObjC：非 ping 请求打印摘要；offer/answer 为未压缩 SDP
@@ -2121,7 +2133,7 @@ uint32_t Signal::sendLeave() {
     req.leave = &leave;
     // 离开只走 SFU；先占 id 再发，RESPONSE 到达时记 LEAVE_RESP
     if (req.id == 0) {
-        req.id = d->msg_id.fetch_add(1);
+        req.id = d->nextMsgId();
     }
     EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_LEAVE_REQ, RTC__CHANNEL__CHANNEL_SFU, nullopt, {}, 0, 0, 0,
                               req.id);
