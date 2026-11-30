@@ -43,6 +43,7 @@ let package = Package(
                 "ClockOffsetStore.cpp",
                 "DateTime.cpp",
                 "EventLogger.cpp",
+                "PendingRespEvents.cpp",
                 "FileLogger.cpp",
                 "HttpClient.cpp",
                 "Log.cpp",

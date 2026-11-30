@@ -16,6 +16,8 @@
 
 namespace bff {
 
+struct EventSessionSnapshot;
+
 // C++ signaling core mirroring JsppWebSocket channel/delegate behavior.
 class Signal {
 public:
@@ -32,6 +34,8 @@ public:
     void disconnect();
     // Invokes completion after the leave response or timeout closes all transports.
     void disconnect(std::function<void()> completionHandler);
+    // 调用方先清理全局会话时，将取出的快照随断开请求传入。
+    void disconnect(std::function<void()> completionHandler, EventSessionSnapshot eventSession);
     bool isConnected() const;
 
     void setListener(int channel, SignalListener* listener);
@@ -105,12 +109,12 @@ private:
     bool sendRequest(Rtc__SignalRequest& req, bool important = false);
     // 发送失败则入队重发；返回已分配的 msg id（便于登记 RESP 事件）
     uint32_t requestOrAgain(Rtc__SignalRequest& req);
-    // extNum：仅对有约定的 RESP（如 NEGOTIATE/SELECT_CHANNEL）传入；其余保持 nullopt
-    void trackRespEvent(uint32_t reqId, Rtc__EventType type, Rtc__Channel channel,
-                        std::optional<int64_t> extNum = std::nullopt);
-    void emitRespEventIfAny(uint32_t reqId);
+    // 挂起 REQ（及可选 RESP 模板）；同 id RESPONSE 到达后用 trace_id 一并上报
+    void trackPendingReq(uint32_t reqId, Rtc__EventType reqType, Rtc__EventType respType, Rtc__Channel channel,
+                         std::optional<int64_t> extNum = std::nullopt, std::string extJson = {});
+    void emitRespEventIfAny(uint32_t reqId, int64_t traceId, bool joined);
     void sendJoin(int channel);
-    uint32_t sendLeave();
+    uint32_t sendLeave(EventSessionSnapshot eventSession);
     void flushPendingReqs();
     void sendPing();
     void sendNodeRttsToChannels(const NodeSelector::Rtts& rtts);

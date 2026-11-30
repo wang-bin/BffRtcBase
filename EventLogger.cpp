@@ -12,6 +12,7 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #define TAG "rtc.event"
@@ -24,7 +25,7 @@ namespace bff {
 namespace {
 
 constexpr const char* kPendingFileName = "event_log_pending.bin";
-// 单次信令 EventLogs 条数上限，避免 WS 帧过大
+// 单次信令 EventLogs 条数上限（硬顶）；同 msg_id 的 REQ/RESP 在切点前截断，整对留给下一批
 constexpr size_t kMaxBatchEvents = 50;
 
 int64_t WallNowMs() {
@@ -44,6 +45,8 @@ struct PendingEvent {
     uint32_t msgId = 0;    // 发送信令时对应 SignalRequest.id
     string roomId;
     string peerId;
+    optional<int64_t> clockOffset; // 显式快照未校时时使用原始墙钟
+    bool hasSessionSnapshot = false;
 };
 
 Rtc__EventLog MakeEventLog(PendingEvent& e, int64_t offset) {
@@ -51,7 +54,7 @@ Rtc__EventLog MakeEventLog(PendingEvent& e, int64_t offset) {
     msg.source = RTC__SOURCE__SOURCE_CLIENT;
     msg.channel = e.channel;
     msg.event_type = e.type;
-    msg.event_time = e.rawTimeMs + offset;
+    msg.event_time = e.rawTimeMs + e.clockOffset.value_or(offset);
     msg.err_code = e.errCode;
     msg.trace_id = e.traceId;
     msg.msg_id = e.msgId;
@@ -196,6 +199,9 @@ void EventLogger::setIdentity(string roomId, string peerId, optional<int64_t> ca
         d->roomId = std::move(roomId);
         d->peerId = std::move(peerId);
         for (auto& e : d->queue) {
+            if (e.hasSessionSnapshot) {
+                continue;
+            }
             if (e.roomId.empty()) {
                 e.roomId = d->roomId;
             }
@@ -208,10 +214,17 @@ void EventLogger::setIdentity(string roomId, string peerId, optional<int64_t> ca
 }
 
 void EventLogger::clearSession() {
+    clearSessionAndSnapshot();
+}
+
+EventLogger::SessionSnapshot EventLogger::clearSessionAndSnapshot() {
     const scoped_lock lock(d->mtx);
-    d->roomId.clear();
-    d->peerId.clear();
-    d->clockOffset.reset();
+    return {exchange(d->roomId, {}), exchange(d->peerId, {}), exchange(d->clockOffset, nullopt)};
+}
+
+EventLogger::SessionSnapshot EventLogger::sessionSnapshot() {
+    const scoped_lock lock(d->mtx);
+    return {d->roomId, d->peerId, d->clockOffset};
 }
 
 void EventLogger::onClockOffset(int64_t offsetMs) {
@@ -246,28 +259,44 @@ void EventLogger::hangup(Rtc__HangupReason reason) {
 }
 
 void EventLogger::log(Rtc__EventType type, Rtc__Channel channel, optional<int64_t> extNum, string extJson,
-                      int32_t errCode, int64_t eventTimeMs, int64_t traceId, uint32_t msgId) {
-    PendingEvent e{
-        .type = type,
-        .errCode = errCode,
-        .extNum = extNum,
-        .extJson = std::move(extJson),
-        .channel = channel,
-        .rawTimeMs = eventTimeMs > 0 ? eventTimeMs : WallNowMs(),
-        .traceId = traceId,
-        .msgId = msgId,
-    };
+                      int32_t errCode, int64_t eventTimeMs, int64_t traceId, uint32_t msgId, bool flushNow) {
+    logMany({{type, channel, extNum, std::move(extJson), errCode, eventTimeMs, traceId, msgId}}, flushNow);
+}
+
+void EventLogger::logMany(vector<LogItem> items, bool flushNow) {
+    if (items.empty()) {
+        return;
+    }
+    bool shouldFlush = false;
     {
         const scoped_lock lock(d->mtx);
-        e.roomId = d->roomId;
-        e.peerId = d->peerId;
-        d->queue.push_back(std::move(e));
-        // 校时未就绪：只入队，等 onClockOffset / 显式 flush
-        if (!d->clockOffset) {
-            return;
+        bool anyItemSession = false;
+        for (auto& item : items) {
+            if (item.session) {
+                anyItemSession = true;
+            }
+            PendingEvent e{
+                .type = item.type,
+                .errCode = item.errCode,
+                .extNum = item.extNum,
+                .extJson = std::move(item.extJson),
+                .channel = item.channel,
+                .rawTimeMs = item.eventTimeMs > 0 ? item.eventTimeMs : WallNowMs(),
+                .traceId = item.traceId,
+                .msgId = item.msgId,
+                .roomId = item.session ? std::move(item.session->roomId) : d->roomId,
+                .peerId = item.session ? std::move(item.session->peerId) : d->peerId,
+                .clockOffset = item.session ? optional{item.session->clockOffset.value_or(0)} : nullopt,
+                .hasSessionSnapshot = item.session.has_value(),
+            };
+            d->queue.push_back(std::move(e));
         }
+        // 显式会话快照即使未校时，也可按原始墙钟立即发送。
+        shouldFlush = flushNow && (d->clockOffset.has_value() || anyItemSession);
     }
-    flush();
+    if (shouldFlush) {
+        flush();
+    }
 }
 
 void EventLogger::flush() {
@@ -282,7 +311,7 @@ void EventLogger::flush() {
         const scoped_lock lock(d->mtx);
         sendFn = d->sendFn;
         storageDir = Config::Shared().cacheDir;
-        // 显式 flush（stop/setIdentity）允许在尚未 nodelist 校时时用当前 FileLogger offset
+        // 显式 flush 时，未绑定快照的事件可使用 FileLogger 校时。
         offset = d->clockOffset.value_or(FileLogger::shared().clockOffset());
         local.swap(d->queue);
     }
@@ -300,7 +329,7 @@ void EventLogger::flush() {
         return sendFn(logs);
     };
 
-    // 落盘历史：仍按单条 EventLog 存储；每批最多解码 kMaxBatchEvents，失败保留原字节
+    // 落盘历史：逐批解码（≤50），切点前多看一条做配对，硬顶 50，避免一次解压全部积压
     if (sendFn && !path.empty()) {
         auto packed = LoadPacked(path);
         if (!packed.empty()) {
@@ -317,6 +346,19 @@ void EventLogger::flush() {
                         failed.push_back(std::move(packed[i]));
                         ++i;
                         continue;
+                    }
+                    // 即将占满本批末位：若与下一条同 msg_id，本条留给下一批与之成对
+                    if (batch.size() + 1 == kMaxBatchEvents && i + 1 < packed.size()) {
+                        auto* peek = rtc__event_log__unpack(nullptr, packed[i + 1].size(), packed[i + 1].data());
+                        const bool pairWithNext =
+                            peek && msg->msg_id != 0 && msg->msg_id == peek->msg_id;
+                        if (peek) {
+                            rtc__event_log__free_unpacked(peek, nullptr);
+                        }
+                        if (pairWithNext) {
+                            rtc__event_log__free_unpacked(msg, nullptr);
+                            break; // 不推进 i，下轮从本条开始带走整对
+                        }
                     }
                     batch.push_back(msg);
                     batchIdx.push_back(i);
@@ -340,11 +382,14 @@ void EventLogger::flush() {
         }
     }
 
-    // 内存队列：就地用 local 组批；固定缓冲避免每批三次 vector 分配（校时后单条 flush 亦受益）
+    // 内存队列：就地用 local 组批；切包规则与落盘重试一致（硬顶 50）
     array<Rtc__EventLog, kMaxBatchEvents> built{};
     array<Rtc__EventLog*, kMaxBatchEvents> ptrs{};
     while (!local.empty()) {
-        const size_t n = min(kMaxBatchEvents, local.size());
+        size_t n = min(kMaxBatchEvents, local.size());
+        if (n < local.size() && local[n - 1].msgId != 0 && local[n - 1].msgId == local[n].msgId) {
+            --n;
+        }
         size_t j = 0;
         for (auto it = local.begin(); j < n; ++it, ++j) {
             built[j] = MakeEventLog(*it, offset);

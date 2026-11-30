@@ -45,6 +45,7 @@ add_library(${PROJECT_NAME} MODULE
     DateTime.cpp
     EventLogger.cpp
     FileLogger.cpp
+    PendingRespEvents.cpp
     HttpClient.cpp
     laser-ca.der.c
     Log.cpp

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EventSessionSnapshot.h"
 #include "rtc.pb-c.h"
 
 #include <cstdint>
@@ -7,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace bff {
 
@@ -16,15 +18,31 @@ public:
     // 返回 true 表示已交给信令发送；false 则落盘等待后续 flush。
     using SendFn = std::function<bool(const Rtc__EventLogs&)>;
 
+    using SessionSnapshot = EventSessionSnapshot;
+
+    struct LogItem {
+        Rtc__EventType type = RTC__EVENT_TYPE__EVENT_UNKNOWN;
+        Rtc__Channel channel = RTC__CHANNEL__CHANNEL_SFU;
+        std::optional<int64_t> extNum;
+        std::string extJson;
+        int32_t errCode = 0;
+        int64_t eventTimeMs = 0;
+        int64_t traceId = 0;
+        uint32_t msgId = 0;
+        // 显式快照中的空字段也属于原会话。
+        std::optional<SessionSnapshot> session;
+    };
+
     static EventLogger& shared();
 
     void setSendFn(SendFn sendFn);
     void setIdentity(std::string roomId, std::string peerId);
     // 在同一个锁内补齐身份并填入缓存校时，已有校时优先。
     void setIdentity(std::string roomId, std::string peerId, std::optional<int64_t> cachedOffset);
-    // 通话结束（flush 之后）调用：清 room/peer 与校时，避免下一通前置事件串旧身份。
-    // 同时清 clockOffset，使 invite/INIT 等先入队，等 setIdentity 补空字段后再发。
     void clearSession();
+    // 原子地取出并清空活跃会话，留给关闭中的信令使用。
+    SessionSnapshot clearSessionAndSnapshot();
+    SessionSnapshot sessionSnapshot();
     // nodelist 校时完成后调用；会校正排队事件并 flush。
     void onClockOffset(int64_t offsetMs);
     // 安装当前校时值。调用者在释放外部锁后触发 flush。
@@ -34,10 +52,14 @@ public:
 
     // channel：SFU/Mesh 通道（0-SFU, 1-MESH）；extNum 无约定则不传；errCode 少用；
     // traceId：透传信令 response.trace_id（NOTIFY 等）；msgId：发送信令时对应 SignalRequest.id
+    // flushNow=false：只入队，由调用方随后 flush（REQ+RESP 同批）
     void log(Rtc__EventType type, Rtc__Channel channel = RTC__CHANNEL__CHANNEL_SFU,
              std::optional<int64_t> extNum = std::nullopt, std::string extJson = {},
              int32_t errCode = 0, int64_t eventTimeMs = 0, int64_t traceId = 0,
-             uint32_t msgId = 0);
+             uint32_t msgId = 0, bool flushNow = true);
+
+    // 同锁一次入队多条（REQ+RESP）；分包时尽量不拆同 msg_id 的一对
+    void logMany(std::vector<LogItem> items, bool flushNow = true);
 
     void invite();
     void ringing();
