@@ -18,6 +18,8 @@ public:
     // 返回 true 表示已交给信令发送；false 则落盘等待后续 flush。
     using SendFn = std::function<bool(const Rtc__EventLogs&)>;
 
+    using ScheduleFlushFn = std::function<void()>;
+
     using SessionSnapshot = EventSessionSnapshot;
 
     struct LogItem {
@@ -36,6 +38,7 @@ public:
     static EventLogger& shared();
 
     void setSendFn(SendFn sendFn);
+    void setScheduleFlushFn(ScheduleFlushFn fn);
     void setIdentity(std::string roomId, std::string peerId);
     // 在同一个锁内补齐身份并填入缓存校时，已有校时优先。
     void setIdentity(std::string roomId, std::string peerId, std::optional<int64_t> cachedOffset);
@@ -49,6 +52,7 @@ public:
     void setClockOffset(int64_t offsetMs);
     std::optional<int64_t> clockOffset();
     void flush();
+    void scheduleFlush();
 
     // channel：SFU/Mesh 通道（0-SFU, 1-MESH）；extNum 无约定则不传；errCode 少用；
     // traceId：透传信令 response.trace_id（NOTIFY 等）；msgId：发送信令时对应 SignalRequest.id
@@ -61,6 +65,9 @@ public:
     // 同锁一次入队多条（REQ+RESP）；分包时尽量不拆同 msg_id 的一对
     void logMany(std::vector<LogItem> items, bool flushNow = true);
 
+    // 成对入队后立即尝试发送，允许使用未校时兜底。
+    void logAndFlush(std::vector<LogItem> items);
+
     void invite();
     void ringing();
     void accept();
@@ -71,6 +78,9 @@ private:
     ~EventLogger();
     EventLogger(const EventLogger&) = delete;
     EventLogger& operator=(const EventLogger&) = delete;
+
+    enum class FlushPolicy : uint8_t { Defer, Schedule, Immediate };
+    void enqueue(std::vector<LogItem> items, FlushPolicy policy);
 
     struct Private;
     std::unique_ptr<Private> d;

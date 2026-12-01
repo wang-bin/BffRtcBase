@@ -12,6 +12,8 @@ using namespace std::chrono;
 namespace bff {
 namespace {
 
+constexpr auto kLateResponseRetention = 60s;
+
 int64_t WallNowMs() {
     return system_clock::now().time_since_epoch() / 1ms;
 }
@@ -103,6 +105,10 @@ void PendingRespEvents::collectExpired(vector<pair<uint32_t, Entry>>& out) {
     const auto now = steady_clock::now();
     for (auto it = map_.begin(); it != map_.end();) {
         auto& e = it->second;
+        if (!e.reqPending && e.deadline && now >= *e.deadline + kLateResponseRetention) {
+            it = map_.erase(it);
+            continue;
+        }
         if (!e.reqPending || !e.deadline || now < *e.deadline) {
             ++it;
             continue;
@@ -127,6 +133,11 @@ void PendingRespEvents::emit(uint32_t reqId, int64_t traceId, EmitKind kind) {
         }
         const bool isJoin = it->second.reqType == RTC__EVENT_TYPE__EVENT_JOIN_REQ;
         if ((kind == EmitKind::Joined) != isJoin) {
+            return;
+        }
+        if (!it->second.reqPending && it->second.deadline &&
+            steady_clock::now() >= *it->second.deadline + kLateResponseRetention) {
+            map_.erase(it);
             return;
         }
         ev = std::move(it->second);
@@ -167,11 +178,8 @@ void PendingRespEvents::flushAll() {
         items.push_back(MakeLogItem(e.reqType, e.channel, e.extNum, std::move(e.extJson), e.eventTimeMs, 0, id,
                                     std::move(e.session)));
     }
-    if (!items.empty()) {
-        EventLogger::shared().logMany(std::move(items), /*flushNow=*/false);
-    }
-    // 关信令仍尽量冲刷已入队 EventLogs
-    EventLogger::shared().flush();
+    // 关信令仍尽量冲刷已入队 EventLogs。
+    EventLogger::shared().logAndFlush(std::move(items));
     cv_.notify_one();
 }
 
@@ -198,8 +206,9 @@ void PendingRespEvents::timerMain() {
                 }
                 optional<steady_clock::time_point> nearest;
                 for (const auto& [id, e] : map_) {
-                    if (e.reqPending && e.deadline) {
-                        nearest = nearest ? min(*nearest, *e.deadline) : *e.deadline;
+                    if (e.deadline) {
+                        const auto deadline = e.reqPending ? *e.deadline : *e.deadline + kLateResponseRetention;
+                        nearest = nearest ? min(*nearest, deadline) : deadline;
                     }
                 }
                 if (!nearest) {
@@ -214,17 +223,18 @@ void PendingRespEvents::timerMain() {
                 return;
             }
             collectExpired(expired);
+            if (expired.empty()) {
+                continue;
+            }
+            vector<EventLogger::LogItem> items;
+            items.reserve(expired.size());
+            for (auto& [id, e] : expired) {
+                items.push_back(MakeLogItem(e.reqType, e.channel, e.extNum, std::move(e.extJson),
+                                            e.eventTimeMs, 0, id, std::move(e.session)));
+            }
+            // 先入队再让响应或 flushAll 获得锁，确保 REQ 已进入上报队列。
+            EventLogger::shared().logMany(std::move(items), /*flushNow=*/false);
         }
-        if (expired.empty()) {
-            continue;
-        }
-        vector<EventLogger::LogItem> items;
-        items.reserve(expired.size());
-        for (const auto& [id, e] : expired) {
-            items.push_back(MakeLogItem(e.reqType, e.channel, e.extNum, e.extJson, e.eventTimeMs, 0, id, e.session));
-        }
-        // 超时线程只入队；flush/发送交给 deliver（信令队列 + 弱引用）
-        EventLogger::shared().logMany(std::move(items), /*flushNow=*/false);
         requestDeliver();
     }
 }
