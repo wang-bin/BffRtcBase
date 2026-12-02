@@ -72,8 +72,8 @@ JSPPRTC_JNI_S(void,
         const jsize m = env->GetArrayLength(hostValues);
         const jsize count = n < m ? n : m;
         for (jsize i = 0; i < count; ++i) {
-            const std::string k = jmi::to_string(static_cast<jstring>(env->GetObjectArrayElement(hostKeys, i)), env);
-            const std::string v = jmi::to_string(static_cast<jstring>(env->GetObjectArrayElement(hostValues, i)), env);
+            const std::string k = jmi::to_string(jmi::LocalRef{env->GetObjectArrayElement(hostKeys, i), env}, env);
+            const std::string v = jmi::to_string(jmi::LocalRef{env->GetObjectArrayElement(hostValues, i), env}, env);
             if (!k.empty() && !v.empty()) {
                 c.hosts[k] = v;
             }

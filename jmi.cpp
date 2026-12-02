@@ -12,6 +12,7 @@
 #include <vector>
 #include <thread>
 #include <tuple>
+#include <cstdlib>
 // Full thread local implementation: https://github.com/wang-bin/ThreadLocal or https://github.com/wang-bin/cppcompat/blob/master/include/cppcompat/thread_local.hpp
 #if defined(__MINGW32__)
 #elif (__clang__ + 0)
@@ -31,9 +32,51 @@
 #else
 # define STD_THREAD_LOCAL
 #endif
+#if !(USE_STD_THREAD_LOCAL + 0)
+#include <pthread.h>
+#endif
 
 using namespace std;
 namespace jmi {
+
+namespace {
+#if (USE_STD_THREAD_LOCAL + 0)
+string& thread_error() {
+    static STD_THREAD_LOCAL string error;
+    return error;
+}
+#else
+pthread_key_t error_key;
+once_flag error_key_once;
+
+void destroy_thread_error(void* value) {
+    delete static_cast<string*>(value);
+}
+
+string& thread_error() {
+    call_once(error_key_once, [] {
+        pthread_key_create(&error_key, destroy_thread_error);
+    });
+    auto* error = static_cast<string*>(pthread_getspecific(error_key));
+    if (!error) {
+        error = new string();
+        if (pthread_setspecific(error_key, error) != 0) {
+            delete error;
+            abort();
+        }
+    }
+    return *error;
+}
+#endif
+} // namespace
+
+const string& ClassTag::error() noexcept {
+    return thread_error();
+}
+
+void detail::set_thread_error(string s) {
+    thread_error() = std::move(s);
+}
 
 
 template<size_t N, class C, typename R, typename ...Args>
@@ -100,7 +143,7 @@ JNIEnv *getEnv(JNIEnv* env) {
     env = (JNIEnv*)pthread_getspecific(key_);
 #endif
     if (env)
-        clog << "JMI ERROR: TLS has a JNIEnv* but not attatched. Maybe detatched by user." << endl; // FIXME:
+        clog << "JMI ERROR: TLS has a JNIEnv* but not attached. Maybe detached by user." << endl;
     JavaVMAttachArgs aa{};
     aa.version = jni_ver;
     // 1st param of android: JNIEnv**, other platforms: void**
@@ -137,9 +180,7 @@ string to_string(jstring s, JNIEnv* env)
 {
     if (!(env = getEnv(env)))
         return {};
-    const auto result = to_string_impl(s, env);
-    env->DeleteLocalRef(s);
-    return result;
+    return to_string_impl(s, env);
 }
 
 string to_string(LocalRef&& s, JNIEnv* env)
@@ -452,8 +493,8 @@ template<> void from_jarray(JNIEnv* env, const jvalue& v, char* t, size_t N)
 template<> void from_jarray(JNIEnv* env, const jvalue& v, string* t, size_t N)
 {
     for (jsize i = 0; i < N; ++i) {
-        auto s = env->GetObjectArrayElement(static_cast<jobjectArray>(v.l), i);
-        *(t + i) = to_string((jstring)s); // local ref is deleted by to_string
+        LocalRef s{env->GetObjectArrayElement(static_cast<jobjectArray>(v.l), i), env};
+        *(t + i) = to_string(std::move(s), env);
     }
 }
 

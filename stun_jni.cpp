@@ -29,7 +29,7 @@ set<string> to_servers(JNIEnv *env, jobjectArray jservers) {
     }
     const jsize len = env->GetArrayLength(jservers);
     for (jsize i = 0; i < len; ++i) {
-        servers.insert(jmi::to_string(static_cast<jstring>(env->GetObjectArrayElement(jservers, i)), env));
+        servers.insert(jmi::to_string(jmi::LocalRef{env->GetObjectArrayElement(jservers, i), env}, env));
     }
     return servers;
 }

@@ -162,19 +162,13 @@ CURLWS_JNI(jboolean, nativeOpen, jlong handle, jstring url, jobjectArray header_
         }
         options.headers.reserve(static_cast<size_t>(count));
         for (jsize i = 0; i < count; ++i) {
-            // to_string() deletes the jstring local ref; do not wrap in LocalRef.
-            auto *jkey = static_cast<jstring>(env->GetObjectArrayElement(header_keys, i));
-            auto *jvalue = static_cast<jstring>(env->GetObjectArrayElement(header_values, i));
+            jmi::LocalRef jkey{env->GetObjectArrayElement(header_keys, i), env};
+            jmi::LocalRef jvalue{env->GetObjectArrayElement(header_values, i), env};
             if (!jkey || !jvalue) {
-                if (jkey) {
-                    env->DeleteLocalRef(jkey);
-                }
-                if (jvalue) {
-                    env->DeleteLocalRef(jvalue);
-                }
                 continue;
             }
-            options.headers.emplace_back(jmi::to_string(jkey, env), jmi::to_string(jvalue, env));
+            options.headers.emplace_back(jmi::to_string(std::move(jkey), env),
+                                         jmi::to_string(std::move(jvalue), env));
         }
     }
 
