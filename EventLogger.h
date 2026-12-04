@@ -71,6 +71,7 @@ public:
     void invite();
     void ringing();
     void accept();
+    void accepted();
     void hangup(Rtc__HangupReason reason);
 
 private:

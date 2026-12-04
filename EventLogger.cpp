@@ -341,6 +341,10 @@ void EventLogger::accept() {
     log(RTC__EVENT_TYPE__EVENT_ACCEPT);
 }
 
+void EventLogger::accepted() {
+    log(RTC__EVENT_TYPE__EVENT_ACCEPTED);
+}
+
 void EventLogger::hangup(Rtc__HangupReason reason) {
     log(RTC__EVENT_TYPE__EVENT_HANGUP, RTC__CHANNEL__CHANNEL_SFU, static_cast<int64_t>(reason));
 }
