@@ -14,7 +14,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://code.jspp.com/laser/quic.git", branch: "1.5.1"),
+        .package(url: "https://code.jspp.com/laser/quic.git", branch: "1.5.6"),
         .package(url: "https://code.jspp.com/wangbin/webrtc-7871-ios.git", branch: "1.4.16"),
     ],
     targets: [
