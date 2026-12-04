@@ -499,7 +499,7 @@ typedef enum _Rtc__EventType {
    * 主动离开房间
    */
   /*
-   * 客户端 发送 Leave 请求，ext_num: 离开原因（CloseReason)
+   * 客户端 发送 Leave 请求，ext_num: 离开原因（CloseReason)，ext_json: 质量简报（丢包率、卡顿率、RTT）
    */
   RTC__EVENT_TYPE__EVENT_LEAVE_REQ = 2301,
   /*
@@ -878,7 +878,7 @@ typedef enum _Rtc__EventType {
    * 呼叫相关（业务事件）
    */
   /*
-   * 拨打，发起呼叫邀请
+   * 拨打，主叫端发起呼叫邀请
    */
   RTC__EVENT_TYPE__EVENT_INVITE = 7001,
   /*
@@ -886,13 +886,17 @@ typedef enum _Rtc__EventType {
    */
   RTC__EVENT_TYPE__EVENT_RINGING = 7002,
   /*
-   * 接受，接受呼叫邀请
+   * 接受，被叫端接受呼叫邀请
    */
   RTC__EVENT_TYPE__EVENT_ACCEPT = 7003,
   /*
+   * 已接受，主叫端收到接受确认
+   */
+  RTC__EVENT_TYPE__EVENT_ACCEPTED = 7004,
+  /*
    * 挂断，结束当前通话，ext_num: 挂断原因 (HangupReason)
    */
-  RTC__EVENT_TYPE__EVENT_HANGUP = 7004
+  RTC__EVENT_TYPE__EVENT_HANGUP = 7005
     PROTOBUF_C__FORCE_ENUM_TO_BE_INT_SIZE(RTC__EVENT_TYPE)
 } Rtc__EventType;
 /*

@@ -5619,7 +5619,7 @@ const ProtobufCEnumDescriptor rtc__data_type__descriptor =
   rtc__data_type__value_ranges,
   NULL,NULL,NULL,NULL   /* reserved[1234] */
 };
-static const ProtobufCEnumValue rtc__event_type__enum_values_by_number[125] =
+static const ProtobufCEnumValue rtc__event_type__enum_values_by_number[126] =
 {
   { "EVENT_UNKNOWN", "RTC__EVENT_TYPE__EVENT_UNKNOWN", 0 },
   { "EVENT_INIT", "RTC__EVENT_TYPE__EVENT_INIT", 1001 },
@@ -5745,14 +5745,16 @@ static const ProtobufCEnumValue rtc__event_type__enum_values_by_number[125] =
   { "EVENT_INVITE", "RTC__EVENT_TYPE__EVENT_INVITE", 7001 },
   { "EVENT_RINGING", "RTC__EVENT_TYPE__EVENT_RINGING", 7002 },
   { "EVENT_ACCEPT", "RTC__EVENT_TYPE__EVENT_ACCEPT", 7003 },
-  { "EVENT_HANGUP", "RTC__EVENT_TYPE__EVENT_HANGUP", 7004 },
+  { "EVENT_ACCEPTED", "RTC__EVENT_TYPE__EVENT_ACCEPTED", 7004 },
+  { "EVENT_HANGUP", "RTC__EVENT_TYPE__EVENT_HANGUP", 7005 },
 };
 static const ProtobufCIntRange rtc__event_type__value_ranges[] = {
-{0, 0},{1001, 1},{1101, 9},{1103, 10},{1201, 12},{1250, 14},{1301, 16},{1350, 18},{2101, 19},{2150, 22},{2201, 24},{2250, 34},{2301, 36},{2321, 43},{2350, 49},{3101, 51},{3150, 58},{3201, 60},{3250, 67},{3301, 69},{3350, 76},{4001, 78},{4101, 81},{4201, 84},{4301, 88},{4350, 91},{5001, 94},{5101, 97},{5150, 100},{5201, 102},{5250, 109},{5301, 111},{5351, 115},{5401, 116},{5451, 120},{7001, 121},{0, 125}
+{0, 0},{1001, 1},{1101, 9},{1103, 10},{1201, 12},{1250, 14},{1301, 16},{1350, 18},{2101, 19},{2150, 22},{2201, 24},{2250, 34},{2301, 36},{2321, 43},{2350, 49},{3101, 51},{3150, 58},{3201, 60},{3250, 67},{3301, 69},{3350, 76},{4001, 78},{4101, 81},{4201, 84},{4301, 88},{4350, 91},{5001, 94},{5101, 97},{5150, 100},{5201, 102},{5250, 109},{5301, 111},{5351, 115},{5401, 116},{5451, 120},{7001, 121},{0, 126}
 };
-static const ProtobufCEnumValueIndex rtc__event_type__enum_values_by_name[125] =
+static const ProtobufCEnumValueIndex rtc__event_type__enum_values_by_name[126] =
 {
   { "EVENT_ACCEPT", 123 },
+  { "EVENT_ACCEPTED", 124 },
   { "EVENT_ADDED_TRACK_BIZ_END", 114 },
   { "EVENT_ADDED_TRACK_BIZ_START", 113 },
   { "EVENT_ADDED_TRACK_SFU_END", 112 },
@@ -5771,7 +5773,7 @@ static const ProtobufCEnumValueIndex rtc__event_type__enum_values_by_name[125] =
   { "EVENT_DC_STATE_SFU", 83 },
   { "EVENT_FIRST_AUDIO_PACKET", 94 },
   { "EVENT_FIRST_VIDEO_PACKET", 95 },
-  { "EVENT_HANGUP", 124 },
+  { "EVENT_HANGUP", 125 },
   { "EVENT_ICE_STATE", 79 },
   { "EVENT_ICE_STATE_SFU", 82 },
   { "EVENT_INIT", 1 },
@@ -5885,9 +5887,9 @@ const ProtobufCEnumDescriptor rtc__event_type__descriptor =
   "EventType",
   "Rtc__EventType",
   "rtc",
-  125,
+  126,
   rtc__event_type__enum_values_by_number,
-  125,
+  126,
   rtc__event_type__enum_values_by_name,
   36,
   rtc__event_type__value_ranges,
