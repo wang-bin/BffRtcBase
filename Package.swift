@@ -42,6 +42,7 @@ let package = Package(
                 "Cert.cpp",
                 "ClockOffsetStore.cpp",
                 "DateTime.cpp",
+                "defs.cpp",
                 "EventLogger.cpp",
                 "PendingRespEvents.cpp",
                 "FileLogger.cpp",
@@ -62,6 +63,8 @@ let package = Package(
                 "stun_test.cpp",
             ],
             publicHeadersPath: "include",
+            // 不要加 -fvisibility=hidden：SwiftPM 静态库经 ld -r 预链接后会把 hidden 符号降级为 local，
+            // 导致下游 JsppRTC 链接时报 Undefined symbol。
             cSettings: [
                 .define("JSON_NOEXCEPTION"),
                 .headerSearchPath("."),
