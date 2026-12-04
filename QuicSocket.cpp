@@ -251,7 +251,6 @@ public:
     std::unique_ptr<quic::Socket> socket;
     std::atomic<State> state{State::Closed};
     std::atomic<bool> running{false};
-    std::atomic<bool> open_notified{false};
     std::atomic<bool> error_reported{false};
     std::atomic<bool> close_called{false};
 
@@ -278,6 +277,7 @@ public:
     std::vector<uint8_t> rx_buffer;
     std::mutex rx_mutex;
 
+    std::mutex local_close_mutex;
     bool local_close_requested = false;
     int local_close_code = 0;
     std::string local_close_reason;
@@ -372,22 +372,22 @@ public:
                      true);
                 return;
             }
-            bool expected = false;
-            if (open_notified.compare_exchange_strong(expected, true)) {
+            auto expected = State::Connecting;
+            if (state.compare_exchange_strong(expected, State::Open)) {
                 const double open_ms = (std::chrono::steady_clock::now() - open_started) / std::chrono::duration<double, std::milli>(1);
                 if (tls_ms >= 0 && handshake_ms >= 0) {
                     DBG("onOpen. attempt_id=%" PRIu64 " open_ms=%.3f handshake_ms=%.3f tls_ms=%.3f overhead_ms=%.3f", attempt_id, open_ms, handshake_ms, tls_ms, handshake_ms - tls_ms);
                 } else {
                     DBG("onOpen. attempt_id=%" PRIu64 " open_ms=%.3f handshake_ms=unavailable tls_ms=unavailable overhead_ms=unavailable", attempt_id, open_ms);
                 }
-                state.store(State::Open, std::memory_order_release);
                 if (on_open) {
                     on_open();
                 }
             }
         }
 
-        while (!rx_buffer.empty()) {
+        while (state.load(std::memory_order_acquire) == State::Open &&
+               !rx_buffer.empty()) {
             uint64_t payload_len = 0;
             const auto vlen = GetUVarInt(
                 &payload_len,
@@ -465,6 +465,10 @@ public:
         socket->onRecv([this](uint64_t /*conn_id*/, int64_t /*sid*/,
                               std::span<const uint8_t> data, bool /*fin*/) {
             std::lock_guard lock(rx_mutex);
+            const auto current = state.load(std::memory_order_acquire);
+            if (current != State::Connecting && current != State::Open) {
+                return;
+            }
             rx_buffer.insert(rx_buffer.end(), data.begin(), data.end());
             handleDataFramesLocked();
         });
@@ -473,7 +477,7 @@ public:
             DBG("onError. conn_id=%" PRIu64 " kind=%u code=%" PRIu64 " reason=%s",
                 conn_id, static_cast<unsigned>(error.kind), error.code,
                 error.reason.c_str());
-            fail(MapQuicError(error), /*close_socket=*/false);
+            fail(MapQuicError(error), /*close_socket=*/true);
         });
 
         socket->onCloseStream([](uint64_t conn_id, int64_t sid, bool remote) {
@@ -489,31 +493,38 @@ public:
                          std::to_string(static_cast<unsigned>(error.kind)) +
                          " code=" + std::to_string(error.code);
             }
-            const int code = normal ? 0 : kAbnormalClose;
+            int code = normal ? 0 : kAbnormalClose;
             DBG("onClose. conn_id=%" PRIu64 " kind=%u code=%" PRIu64
                 " ws_code=%d reason=%s remote=%d",
                 conn_id, static_cast<unsigned>(error.kind), error.code, code,
                 reason.c_str(), remote);
-            if (local_close_requested) {
-                fireClose(local_close_code, local_close_reason, false);
-            } else {
-                fireClose(code, std::move(reason), remote);
+            {
+                std::lock_guard lock(local_close_mutex);
+                if (local_close_requested) {
+                    code = local_close_code;
+                    reason = local_close_reason;
+                    remote = false;
+                }
             }
+            fireClose(code, std::move(reason), remote);
         });
     }
 
     void requestClose(int code, const std::string &reason) {
-        local_close_requested = true;
-        local_close_code = code;
-        local_close_reason = reason;
-        const auto current = state.load(std::memory_order_acquire);
-        if (current == State::Closed) {
-            return;
-        }
-        if (current != State::Closing) {
-            state.store(State::Closing, std::memory_order_release);
+        {
+            std::lock_guard lock(local_close_mutex);
+            auto current = state.load(std::memory_order_acquire);
+            while (current != State::Closed && current != State::Closing) {
+                if (state.compare_exchange_strong(current, State::Closing)) {
+                    local_close_requested = true;
+                    local_close_code = code;
+                    local_close_reason = reason;
+                    break;
+                }
+            }
         }
         if (socket) {
+            // 上层收到错误后可能已标记为 Closed，仍需请求底层停机。
             socket->close();
         }
     }
@@ -564,12 +575,14 @@ bool QuicSocket::open(const OpenOptions &options) {
     d->tls_ms = -1;
     d->last_error.clear();
     d->last_error_code = 0;
-    d->open_notified.store(false, std::memory_order_release);
     d->error_reported.store(false, std::memory_order_release);
     d->close_called.store(false, std::memory_order_release);
-    d->local_close_requested = false;
-    d->local_close_code = 0;
-    d->local_close_reason.clear();
+    {
+        std::lock_guard lock(d->local_close_mutex);
+        d->local_close_requested = false;
+        d->local_close_code = 0;
+        d->local_close_reason.clear();
+    }
     d->stream_id = quic::kInvalidStream;
     d->received_status_code = false;
     {
