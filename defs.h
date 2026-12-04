@@ -62,10 +62,7 @@ struct SignalOptions {
 
 class Config {
 public:
-    static Config& Shared() {
-        static Config instance;
-        return instance;
-    }
+    static Config& Shared();
 
     std::optional<std::string> role;
     // ip -> host mapping for SNI and cert validation.

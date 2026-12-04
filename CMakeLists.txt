@@ -43,6 +43,7 @@ add_library(${PROJECT_NAME} MODULE
     Cert.cpp
     ClockOffsetStore.cpp
     DateTime.cpp
+    defs.cpp
     EventLogger.cpp
     FileLogger.cpp
     PendingRespEvents.cpp

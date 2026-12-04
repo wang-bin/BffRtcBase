@@ -42,6 +42,7 @@ let package = Package(
                 "Cert.cpp",
                 "ClockOffsetStore.cpp",
                 "DateTime.cpp",
+                "defs.cpp",
                 "EventLogger.cpp",
                 "PendingRespEvents.cpp",
                 "FileLogger.cpp",
@@ -66,12 +67,13 @@ let package = Package(
                 .define("JSON_NOEXCEPTION"),
                 .headerSearchPath("."),
                 .headerSearchPath("protobuf-c"),
+                .unsafeFlags(["-fvisibility=hidden"]),
             ],
             cxxSettings: [
                 .define("JSON_NOEXCEPTION"),
                 .headerSearchPath("."),
                 .headerSearchPath("protobuf-c"),
-                .unsafeFlags(["-fno-rtti"]),
+                .unsafeFlags(["-fno-rtti", "-fvisibility=hidden"]),
             ],
             linkerSettings: [
                 .linkedFramework("Network"),
