@@ -338,22 +338,27 @@ optional<int64_t> EventLogger::clockOffset() {
 }
 
 void EventLogger::invite() {
+    DBG("event invite()");
     log(RTC__EVENT_TYPE__EVENT_INVITE);
 }
 
 void EventLogger::ringing() {
+    DBG("event ringing()");
     log(RTC__EVENT_TYPE__EVENT_RINGING);
 }
 
 void EventLogger::accept() {
+    DBG("event accept()");
     log(RTC__EVENT_TYPE__EVENT_ACCEPT);
 }
 
 void EventLogger::accepted() {
+    DBG("event accepted()");
     log(RTC__EVENT_TYPE__EVENT_ACCEPTED);
 }
 
 void EventLogger::hangup(Rtc__HangupReason reason) {
+    DBG("event hangup(reason=%d)", static_cast<int>(reason));
     log(RTC__EVENT_TYPE__EVENT_HANGUP, RTC__CHANNEL__CHANNEL_SFU, static_cast<int64_t>(reason));
 }
 
