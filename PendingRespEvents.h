@@ -50,7 +50,8 @@ public:
     void arm(uint32_t reqId);
 
     // 按 kind 匹配结算；REQ+RESP 一次入队后 flush。过期 REQ 用 trace_id=0。
-    void emit(uint32_t reqId, int64_t traceId, EmitKind kind);
+    // errCode：仅写入 RESP（信令 Response.code）；REQ 仍为 0。joined 结算无 RESP 时可省略。
+    void emit(uint32_t reqId, int64_t traceId, EmitKind kind, int32_t errCode = 0);
 
     // 关信令：未完成 REQ 全部以 trace_id=0 刷出（含从未 arm 的），再 flush。
     void flushAll();

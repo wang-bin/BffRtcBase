@@ -1955,10 +1955,16 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             break;
         case RTC__SIGNAL_RESPONSE__MESSAGE_RESPONSE:
             LOGD("%s response: %s", prefix.c_str(), pbJson(signalResponse->response ? &signalResponse->response->base : nullptr).c_str());
-            // 非 JOIN 的挂起 REQ/RESP；JOIN_REQ 由 joined 结算
-            emitRespEventIfAny(signalResponse->id, signalResponse->trace_id, /*joined=*/false);
+            // 非 JOIN 的挂起 REQ/RESP；JOIN_REQ 由 joined 结算；先读 code 再 emit
+            {
+                const int32_t respCode =
+                    signalResponse->response ? static_cast<int32_t>(signalResponse->response->code) : 0;
+                if (signalResponse->response) {
+                    d->last_code = static_cast<int>(respCode);
+                }
+                emitRespEventIfAny(signalResponse->id, signalResponse->trace_id, /*joined=*/false, respCode);
+            }
             if (signalResponse->response) {
-                d->last_code = static_cast<int>(signalResponse->response->code);
                 if (d->last_code != 200) {
                     // Match ObjC: notify only this channel's listener (not fan-out).
                     if (d->last_code == 602 || d->last_code == 603) {
@@ -2121,9 +2127,10 @@ void Signal::trackPendingReq(uint32_t reqId, Rtc__EventType reqType, Rtc__EventT
     d->pending_resp.track(reqId, reqType, respType, channel, extNum, std::move(extJson));
 }
 
-void Signal::emitRespEventIfAny(uint32_t reqId, int64_t traceId, bool joined) {
+void Signal::emitRespEventIfAny(uint32_t reqId, int64_t traceId, bool joined, int32_t errCode) {
     d->pending_resp.emit(reqId, traceId,
-                         joined ? PendingRespEvents::EmitKind::Joined : PendingRespEvents::EmitKind::Response);
+                         joined ? PendingRespEvents::EmitKind::Joined : PendingRespEvents::EmitKind::Response,
+                         errCode);
 }
 
 uint32_t Signal::sendLeave(EventSessionSnapshot eventSession) {

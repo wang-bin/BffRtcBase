@@ -112,7 +112,8 @@ private:
     // 挂起 REQ（及可选 RESP 模板）；同 id RESPONSE 到达后用 trace_id 一并上报
     void trackPendingReq(uint32_t reqId, Rtc__EventType reqType, Rtc__EventType respType, Rtc__Channel channel,
                          std::optional<int64_t> extNum = std::nullopt, std::string extJson = {});
-    void emitRespEventIfAny(uint32_t reqId, int64_t traceId, bool joined);
+    // errCode：RESPONSE 结算写入 *_RESP；joined 结算无 RESP，默认 0
+    void emitRespEventIfAny(uint32_t reqId, int64_t traceId, bool joined, int32_t errCode = 0);
     void sendJoin(int channel);
     uint32_t sendLeave(EventSessionSnapshot eventSession);
     void flushPendingReqs();

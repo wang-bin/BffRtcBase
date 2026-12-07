@@ -20,12 +20,13 @@ int64_t WallNowMs() {
 
 EventLogger::LogItem MakeLogItem(Rtc__EventType type, Rtc__Channel channel, optional<int64_t> extNum, string extJson,
                                  int64_t eventTimeMs, int64_t traceId, uint32_t msgId,
-                                 EventSessionSnapshot session) {
+                                 EventSessionSnapshot session, int32_t errCode = 0) {
     return {
         .type = type,
         .channel = channel,
         .extNum = extNum,
         .extJson = std::move(extJson),
+        .errCode = errCode,
         .eventTimeMs = eventTimeMs,
         .traceId = traceId,
         .msgId = msgId,
@@ -123,7 +124,7 @@ void PendingRespEvents::collectExpired(vector<pair<uint32_t, Entry>>& out) {
     }
 }
 
-void PendingRespEvents::emit(uint32_t reqId, int64_t traceId, EmitKind kind) {
+void PendingRespEvents::emit(uint32_t reqId, int64_t traceId, EmitKind kind, int32_t errCode) {
     Entry ev;
     {
         const lock_guard lock(mtx_);
@@ -154,8 +155,9 @@ void PendingRespEvents::emit(uint32_t reqId, int64_t traceId, EmitKind kind) {
                                     reqId, ev.session));
     }
     if (ev.respType != RTC__EVENT_TYPE__EVENT_UNKNOWN) {
+        // RESP.err_code = 信令 Response.code（成功多为 200）
         items.push_back(MakeLogItem(ev.respType, ev.channel, ev.extNum, {}, 0, traceId, reqId,
-                                    std::move(ev.session)));
+                                    std::move(ev.session), errCode));
     }
     if (!items.empty()) {
         EventLogger::shared().logMany(std::move(items), /*flushNow=*/true);
