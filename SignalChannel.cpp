@@ -90,7 +90,6 @@ public:
         const Rtc__PeerInfo* const* peers,
         size_t nPeers,
         const std::string& userId,
-        bool autoMediaJoin,
         const SignalChannelPeerHandler& peerHandler) override {
         const size_t previousPeerCount = peers_.size();
         SignalChannelJoinedUpdate update;
@@ -116,7 +115,7 @@ public:
                 if (peer->n_node_rtts > 0) {
                     signal_->applyNodeRtts(toNodeRtts(peer), true);
                 }
-            } else if (!autoMediaJoin) {
+            } else {
                 if (peer->n_codecs > 0) {
                     signal_->setVcodecs(commonCodecs(signal_->vcodecs(), peer));
                 }
@@ -141,7 +140,7 @@ public:
         signal_->setOrientation(orientation);
 
         update.peersIncreased = peers_.size() > previousPeerCount;
-        if (!joined_ && !autoMediaJoin && peers_.size() > 1 && signal_->nodeSelected()) {
+        if (!joined_ && peers_.size() > 1 && signal_->nodeSelected()) {
             joined_ = true;
             update.canJoin = signal_->joinAllChannelsIfNeeded();
         }

@@ -966,7 +966,6 @@ public:
     // connectBestUrl, not on scheduleReconnect -> beginConnect.
     void resetJoinStateForReconnect() {
         join_all_requested.store(false);
-        join_requested = false;
     }
 
     // Notify listeners, then beginConnect after delayMs on a worker thread (never join
@@ -1096,8 +1095,6 @@ public:
         float longitude = 0.f;
     };
     std::optional<Location> location;
-    bool auto_media_join = true;
-    bool join_requested = false;
     bool recreating = false;
     bool subscribing = false;
     std::atomic<bool> join_all_requested{false};
@@ -1420,7 +1417,6 @@ void Signal::connectBestUrl(const std::string& serverUrl,
                 d->node_rtts.clear();
             }
             d->last_offer.clear();
-            d->auto_media_join = true;
             d->subscribing = false;
             d->join_all_requested.store(false);
             d->reconnect_count.store(0);
@@ -1498,8 +1494,6 @@ bool Signal::joinAllChannelsIfNeeded() {
 }
 
 void Signal::sendJoin(int channel) {
-    d->join_requested = true;
-
     Private::ReqOptions join(*d, d->recreating);
     Rtc__SignalRequest req = RTC__SIGNAL_REQUEST__INIT;
     req.channel = static_cast<uint32_t>(channel);
@@ -1773,11 +1767,8 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             // JOIN_REQ 等同 id joined 结算（不用通用 RESPONSE）
             emitRespEventIfAny(signalResponse->id, signalResponse->trace_id, /*joined=*/true);
             LOGD("%s joined: %s", prefix.c_str(), pbJson(signalResponse->joined ? &signalResponse->joined->base : nullptr).c_str());
-            if (!d->join_requested) {
-                d->auto_media_join = false;
-            }
             if (listener && signalResponse->joined) {
-                listener->onJoined(signalResponse->joined, d->auto_media_join, signalResponse->trace_id);
+                listener->onJoined(signalResponse->joined, signalResponse->trace_id);
             }
             flushPendingReqs();
             break;

@@ -24,7 +24,7 @@ public:
     virtual void onRemoveTracks(const Rtc__RemovedTrack* removeTrack) {}
 
     // traceId：当前 joined 推送所在 SignalResponse.trace_id，供派生 EventLog 使用
-    virtual void onJoined(const Rtc__Joined* joined, bool autoMediaJoin, int64_t traceId) {}
+    virtual void onJoined(const Rtc__Joined* joined, int64_t traceId) {}
     virtual void onConfig(const Rtc__RtcConfig* config) {}
     virtual void onSubscribe(bool audio, bool video) {}
 

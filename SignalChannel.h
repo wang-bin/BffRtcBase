@@ -49,7 +49,6 @@ public:
         const Rtc__PeerInfo* const* peers,
         size_t nPeers,
         const std::string& userId,
-        bool autoMediaJoin,
         const SignalChannelPeerHandler& peerHandler = nullptr) = 0;
 
     /*!
