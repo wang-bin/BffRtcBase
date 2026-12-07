@@ -12,7 +12,7 @@
 
 namespace bff {
 
-// 通话事件上报：校时前进内存队列，发送失败落盘，下次带 room_id 再发；flush 按 EventLogs 批量交给信令（channel: 0-SFU, 1-MESH）。
+// 通话事件上报：未校时先落 raw 盘，校时后加 offset 发送；发送失败保留积压；flush 按 EventLogs 批量交给信令（channel: 0-SFU, 1-MESH）。
 class EventLogger {
 public:
     // 返回 true 表示已交给信令发送；false 则落盘等待后续 flush。
@@ -65,7 +65,7 @@ public:
     // 同锁一次入队多条（REQ+RESP）；分包时尽量不拆同 msg_id 的一对
     void logMany(std::vector<LogItem> items, bool flushNow = true);
 
-    // 成对入队后立即尝试发送，允许使用未校时兜底。
+    // 成对入队后立即 flush；无可用 clockOffset 的条目尝试写入 raw 积压。
     void logAndFlush(std::vector<LogItem> items);
 
     void invite();

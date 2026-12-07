@@ -1,6 +1,5 @@
 #include "EventLogger.h"
 
-#include "FileLogger.hpp"
 #include "Log.hpp"
 #include "defs.h"
 
@@ -25,6 +24,8 @@ namespace bff {
 namespace {
 
 constexpr const char* kPendingFileName = "event_log_pending.bin";
+// 未校时积压：event_time 为原始墙钟，校时后加 offset 再发
+constexpr const char* kPendingRawFileName = "event_log_pending_raw.bin";
 // 单次信令 EventLogs 条数上限（硬顶）；同 msg_id 的 REQ/RESP 在切点前截断，整对留给下一批
 constexpr size_t kMaxBatchEvents = 50;
 constexpr size_t kMaxRecordBytes = 1024 * 1024;
@@ -52,7 +53,7 @@ struct PendingEvent {
     uint32_t msgId = 0;    // 发送信令时对应 SignalRequest.id
     string roomId;
     string peerId;
-    optional<int64_t> clockOffset; // 显式快照未校时时使用原始墙钟
+    optional<int64_t> clockOffset; // 会话快照的校时偏移
     bool hasSessionSnapshot = false;
 
     size_t bytes() const {
@@ -89,6 +90,13 @@ string PendingPath(const string& dir) {
         return {};
     }
     return (fs::path(dir) / kPendingFileName).string();
+}
+
+string PendingRawPath(const string& dir) {
+    if (dir.empty()) {
+        return {};
+    }
+    return (fs::path(dir) / kPendingRawFileName).string();
 }
 
 enum class AppendResult : uint8_t { Written, Full, Failed, InvalidTail };
@@ -369,14 +377,14 @@ void EventLogger::enqueue(vector<LogItem> items, FlushPolicy policy) {
     bool shouldFlush = false;
     {
         const scoped_lock lock(d->mtx);
-        bool anyItemSession = false;
+        bool anyItemClockOffset = false;
         for (auto& item : items) {
             if (item.extJson.size() > kMaxRecordBytes) {
                 continue;
             }
-            if (item.session) {
-                anyItemSession = true;
-            }
+            // 会话快照未校时保留 nullopt，等全局校时后再发；不再用 0 兜底。
+            const auto itemOffset = item.session ? item.session->clockOffset : nullopt;
+            anyItemClockOffset = anyItemClockOffset || itemOffset.has_value();
             PendingEvent e{
                 .type = item.type,
                 .errCode = item.errCode,
@@ -388,7 +396,7 @@ void EventLogger::enqueue(vector<LogItem> items, FlushPolicy policy) {
                 .msgId = item.msgId,
                 .roomId = item.session ? std::move(item.session->roomId) : d->roomId,
                 .peerId = item.session ? std::move(item.session->peerId) : d->peerId,
-                .clockOffset = item.session ? optional{item.session->clockOffset.value_or(0)} : nullopt,
+                .clockOffset = itemOffset,
                 .hasSessionSnapshot = item.session.has_value(),
             };
             const auto bytes = e.bytes();
@@ -399,8 +407,9 @@ void EventLogger::enqueue(vector<LogItem> items, FlushPolicy policy) {
             d->queuedBytes += bytes;
             d->queue.push_back(std::move(e));
         }
-        // 显式会话快照即使未校时，也可按原始墙钟立即发送。
-        shouldFlush = policy == FlushPolicy::Schedule && (d->clockOffset.has_value() || anyItemSession);
+        // 可发送（有 clockOffset）或可落 raw 盘时调度 flush。
+        shouldFlush = policy == FlushPolicy::Schedule
+            && (d->clockOffset.has_value() || anyItemClockOffset || !Config::Shared().cacheDir.empty());
     }
     if (policy == FlushPolicy::Immediate) {
         flush();
@@ -414,20 +423,20 @@ void EventLogger::flush() {
     deque<PendingEvent> local;
     SendFn sendFn;
     string storageDir;
-    int64_t offset = 0;
+    optional<int64_t> offset;
     deque<PendingEvent> remain;
 
     {
         const scoped_lock lock(d->mtx);
         sendFn = d->sendFn;
         storageDir = Config::Shared().cacheDir;
-        // 显式 flush 时，未绑定快照的事件可使用 FileLogger 校时。
-        offset = d->clockOffset.value_or(FileLogger::shared().clockOffset());
+        offset = d->clockOffset;
         local.swap(d->queue);
         d->queuedBytes = 0;
     }
 
     const auto path = PendingPath(storageDir);
+    const auto rawPath = PendingRawPath(storageDir);
 
     // 调用方保证 ptrs 有效且 n > 0；空批由发送入口校验
     auto trySend = [&](Rtc__EventLog** ptrs, size_t n) -> bool {
@@ -440,12 +449,17 @@ void EventLogger::flush() {
         return sendFn(logs);
     };
 
-    // 落盘历史：逐批解码（≤50），切点前多看一条做配对，硬顶 50，避免一次解压全部积压
-    bool canAppend = true;
-    if (!path.empty()) {
+    // raw 和已校时积压使用同一套分包逻辑；发送失败保留原始记录。
+    const auto retryPending = [&](const string& path, int64_t timeOffset) {
+        if (path.empty()) {
+            return false;
+        }
         auto [packed, invalidTail, readFailed] = LoadPacked(path);
-        canAppend = !readFailed;
-        if (!readFailed && !packed.empty() && sendFn) {
+        if (readFailed) {
+            return false;
+        }
+        bool canAppend = true;
+        if (!packed.empty() && sendFn) {
             vector<vector<uint8_t>> failed;
             size_t i = 0;
             while (i < packed.size()) {
@@ -472,6 +486,7 @@ void EventLogger::flush() {
                             break; // 不推进 i，下轮从本条开始带走整对
                         }
                     }
+                    msg->event_time += timeOffset;
                     batch.push_back(msg);
                     batchIdx.push_back(i);
                     ++i;
@@ -492,23 +507,59 @@ void EventLogger::flush() {
                 // 归属仍在旧 pending 文件；勿再入内存，以免与盘上记录重复发送
                 ERROR("event pending replace failed, keep old file (%zu to retry)", failed.size());
             }
-        } else if (!readFailed && invalidTail) {
+        } else if (invalidTail) {
             canAppend = ReplacePendingFile(path, packed);
         }
-    }
+        return canAppend;
+    };
 
+    bool canAppendRaw = !offset || !sendFn || retryPending(rawPath, *offset);
+    bool canAppend = retryPending(path, 0);
     size_t dropped = 0;
-    // 内存队列：就地用 local 组批；切包规则与落盘重试一致（硬顶 50）
+    // 内存队列：可校时则发送；否则落 raw 盘，避免只留内存
+    auto canResolveOffset = [&offset](const PendingEvent& e) {
+        return e.clockOffset.has_value() || offset.has_value();
+    };
+    auto spillRaw = [&](PendingEvent& e) {
+        if (!canAppendRaw) {
+            remain.push_back(std::move(e));
+            return;
+        }
+        const auto msg = MakeEventLog(e, 0);
+        const auto result = PackAndAppend(rawPath, msg);
+        if (result == AppendResult::Failed || result == AppendResult::InvalidTail) {
+            remain.push_back(std::move(e));
+            canAppendRaw = result != AppendResult::InvalidTail && canAppendRaw;
+        } else if (result == AppendResult::Full) {
+            ++dropped;
+        }
+    };
     array<Rtc__EventLog, kMaxBatchEvents> built{};
     array<Rtc__EventLog*, kMaxBatchEvents> ptrs{};
     while (!local.empty()) {
-        size_t n = min(kMaxBatchEvents, local.size());
-        if (n < local.size() && SameMessage(local[n - 1].msgId, local[n].msgId)) {
-            --n;
+        while (!local.empty() && !canResolveOffset(local.front())) {
+            spillRaw(local.front());
+            local.pop_front();
+        }
+        if (local.empty()) {
+            break;
+        }
+        size_t n = 0;
+        for (auto it = local.begin(); n < kMaxBatchEvents && it != local.end(); ++it) {
+            if (!canResolveOffset(*it)) {
+                break;
+            }
+            if (n + 1 == kMaxBatchEvents) {
+                const auto nxt = std::next(it);
+                if (nxt != local.end() && canResolveOffset(*nxt) && SameMessage(it->msgId, nxt->msgId)) {
+                    break;
+                }
+            }
+            ++n;
         }
         size_t j = 0;
         for (auto it = local.begin(); j < n; ++it, ++j) {
-            built[j] = MakeEventLog(*it, offset);
+            built[j] = MakeEventLog(*it, offset.value_or(0));
             ptrs[j] = &built[j];
         }
         const bool ok = trySend(ptrs.data(), n);
