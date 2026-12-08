@@ -1596,6 +1596,8 @@ void Signal::answer(const std::string& sdp, int channel) {
         req.id = d->nextMsgId();
     }
     trackPendingReq(req.id, RTC__EVENT_TYPE__EVENT_ANSWER_REQ, RTC__EVENT_TYPE__EVENT_ANSWER_RESP, ch, sdpLen);
+    // Peer 须已 join 媒体节点后再 answer；信令重连后服务端默认不重发已发过的 offer，须由 Peer 挂起至 join 后 flush；
+    // 814(no selected node) 仍为 important，失败走 SIGNAL_FAILED
     sendRequest(req, true);
 }
 
