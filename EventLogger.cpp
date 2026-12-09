@@ -6,11 +6,13 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <deque>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -223,14 +225,74 @@ bool ReplacePendingFile(const string& path, const vector<vector<uint8_t>>& packe
     return true;
 }
 
+struct PendingFile {
+    explicit PendingFile(string path) : path(std::move(path)) {}
+
+    string path;
+    PackedEvents data;
+    size_t next = 0;
+    size_t acknowledged = 0;
+    bool loaded = false;
+
+    void load() {
+        if (!loaded && !path.empty()) {
+            data = LoadPacked(path);
+            loaded = true;
+        }
+    }
+
+    bool finish() {
+        load();
+        if (path.empty() || data.readFailed) {
+            return false;
+        }
+        if (acknowledged == 0 && !data.invalidTail) {
+            return true;
+        }
+        data.records.erase(data.records.begin(), data.records.begin() + acknowledged);
+        if (ReplacePendingFile(path, data.records)) {
+            return true;
+        }
+        ERROR("event pending replace failed, keep old file (%zu to retry)", data.records.size());
+        return !data.invalidTail;
+    }
+};
+
 } // namespace
 
 struct EventLogger::Private {
     mutex mtx;
-    // 串行化 flush 的发送与落盘，避免并发读同一 pending / 删文件误伤
-    mutex flush_mtx;
+    struct Work {
+        mutex mtx;
+        condition_variable cv;
+        bool stopping = false;
+        bool flushRequested = false;
+        uint64_t batchId = 0;
+        optional<SendResult> result;
+    };
+    // 回调只接触 Work，晚回包不访问 EventLogger 或文件状态。
+    shared_ptr<Work> work = make_shared<Work>();
+    thread worker;
     SendFn sendFn;
-    ScheduleFlushFn scheduleFlush;
+
+    struct Flush {
+        PendingFile raw;
+        PendingFile corrected;
+        optional<int64_t> offset;
+        deque<PendingEvent> local;
+        SendFn send;
+        bool canAppendRaw = false;
+        bool canAppendCorrected = false;
+        PendingFile* sendingFile = nullptr;
+        size_t sendingCount = 0;
+        enum class Phase : uint8_t { Raw, Corrected, Memory };
+        Phase phase = Phase::Raw;
+    };
+
+    void run();
+    bool sendNext(Flush& flush, optional<SendResult> result);
+    void sendBatch(const SendFn& send, Rtc__EventLog** events, size_t count);
+    void preserve(Flush& flush, deque<PendingEvent>& events);
     string roomId;
     string peerId;
     optional<int64_t> clockOffset; // 未设置前事件只入队不发送
@@ -251,31 +313,24 @@ EventLogger& EventLogger::shared() {
 }
 
 EventLogger::EventLogger()
-    : d(make_unique<Private>()) {}
+    : d(make_unique<Private>()) {
+    // 确保共享配置的生命周期覆盖工作线程。
+    Config::Shared();
+    d->worker = thread([state = d.get()] { state->run(); });
+}
 
-EventLogger::~EventLogger() = default;
+EventLogger::~EventLogger() {
+    {
+        const scoped_lock lock(d->work->mtx);
+        d->work->stopping = true;
+    }
+    d->work->cv.notify_one();
+    d->worker.join();
+}
 
 void EventLogger::setSendFn(SendFn sendFn) {
     const scoped_lock lock(d->mtx);
     d->sendFn = std::move(sendFn);
-}
-
-void EventLogger::setScheduleFlushFn(ScheduleFlushFn fn) {
-    const scoped_lock lock(d->mtx);
-    d->scheduleFlush = std::move(fn);
-}
-
-void EventLogger::scheduleFlush() {
-    ScheduleFlushFn fn;
-    {
-        const scoped_lock lock(d->mtx);
-        fn = d->scheduleFlush;
-    }
-    if (fn) {
-        fn();
-    } else {
-        flush();
-    }
 }
 
 void EventLogger::setIdentity(string roomId, string peerId) {
@@ -314,6 +369,12 @@ void EventLogger::clearSession() {
 
 EventLogger::SessionSnapshot EventLogger::clearSessionAndSnapshot() {
     const scoped_lock lock(d->mtx);
+    // stop 后 flush 在后台继续，已入队条目应沿用本通校时。
+    for (auto& event : d->queue) {
+        if (!event.clockOffset) {
+            event.clockOffset = d->clockOffset;
+        }
+    }
     return {exchange(d->roomId, {}), exchange(d->peerId, {}), exchange(d->clockOffset, nullopt)};
 }
 
@@ -416,187 +477,223 @@ void EventLogger::enqueue(vector<LogItem> items, FlushPolicy policy) {
         shouldFlush = policy == FlushPolicy::Schedule
             && (d->clockOffset.has_value() || anyItemClockOffset || !Config::Shared().cacheDir.empty());
     }
-    if (policy == FlushPolicy::Immediate) {
+    if (policy == FlushPolicy::Immediate || shouldFlush) {
         flush();
-    } else if (shouldFlush) {
-        scheduleFlush();
     }
 }
 
 void EventLogger::flush() {
-    const scoped_lock flushLock(d->flush_mtx);
-    deque<PendingEvent> local;
-    SendFn sendFn;
-    string storageDir;
-    optional<int64_t> offset;
-    deque<PendingEvent> remain;
-
     {
-        const scoped_lock lock(d->mtx);
-        sendFn = d->sendFn;
-        storageDir = Config::Shared().cacheDir;
-        offset = d->clockOffset;
-        local.swap(d->queue);
-        d->queuedBytes = 0;
+        const scoped_lock lock(d->work->mtx);
+        d->work->flushRequested = true;
     }
+    d->work->cv.notify_one();
+}
 
-    const auto path = PendingPath(storageDir);
-    const auto rawPath = PendingRawPath(storageDir);
-
-    // 调用方保证 ptrs 有效且 n > 0；空批由发送入口校验
-    auto trySend = [&](Rtc__EventLog** ptrs, size_t n) -> bool {
-        if (!sendFn) {
-            return false;
+void EventLogger::Private::run() {
+    optional<Flush> flush;
+    unique_lock lock(work->mtx);
+    for (;;) {
+        optional<SendResult> result;
+        if (flush) {
+            work->cv.wait(lock, [&] { return work->stopping || work->result.has_value(); });
+            result = work->result;
+            ++work->batchId;
+            work->result.reset();
+        } else {
+            work->cv.wait(lock, [&] { return work->stopping || work->flushRequested; });
+            work->flushRequested = false;
         }
-        Rtc__EventLogs logs = RTC__EVENT_LOGS__INIT;
-        logs.n_events = n;
-        logs.events = ptrs;
-        return sendFn(logs);
-    };
-
-    // raw 和已校时积压使用同一套分包逻辑；发送失败保留原始记录。
-    const auto retryPending = [&](const string& path, int64_t timeOffset) {
-        if (path.empty()) {
-            return false;
-        }
-        auto [packed, invalidTail, readFailed] = LoadPacked(path);
-        if (readFailed) {
-            return false;
-        }
-        bool canAppend = true;
-        if (!packed.empty() && sendFn) {
-            vector<vector<uint8_t>> failed;
-            size_t i = 0;
-            while (i < packed.size()) {
-                vector<Rtc__EventLog*> batch;
-                vector<size_t> batchIdx;
-                batch.reserve(kMaxBatchEvents);
-                batchIdx.reserve(kMaxBatchEvents);
-                while (i < packed.size() && batch.size() < kMaxBatchEvents) {
-                    auto* msg = rtc__event_log__unpack(nullptr, packed[i].size(), packed[i].data());
-                    if (!msg) {
-                        ++i;
-                        continue;
-                    }
-                    // 即将占满本批末位：若与下一条同 msg_id，本条留给下一批与之成对
-                    if (batch.size() + 1 == kMaxBatchEvents && i + 1 < packed.size()) {
-                        auto* peek = rtc__event_log__unpack(nullptr, packed[i + 1].size(), packed[i + 1].data());
-                        const bool pairWithNext =
-                            peek && SameMessage(msg->msg_id, peek->msg_id);
-                        if (peek) {
-                            rtc__event_log__free_unpacked(peek, nullptr);
-                        }
-                        if (pairWithNext) {
-                            rtc__event_log__free_unpacked(msg, nullptr);
-                            break; // 不推进 i，下轮从本条开始带走整对
-                        }
-                    }
-                    msg->event_time += timeOffset;
-                    batch.push_back(msg);
-                    batchIdx.push_back(i);
-                    ++i;
-                }
-                if (batch.empty()) {
-                    continue;
-                }
-                const bool ok = trySend(batch.data(), batch.size());
-                for (size_t j = 0; j < batch.size(); ++j) {
-                    if (!ok) {
-                        failed.push_back(std::move(packed[batchIdx[j]]));
-                    }
-                    rtc__event_log__free_unpacked(batch[j], nullptr);
-                }
-            }
-            if ((invalidTail || failed.size() != packed.size()) && !ReplacePendingFile(path, failed)) {
-                canAppend = !invalidTail;
-                // 归属仍在旧 pending 文件；勿再入内存，以免与盘上记录重复发送
-                ERROR("event pending replace failed, keep old file (%zu to retry)", failed.size());
-            }
-        } else if (invalidTail) {
-            canAppend = ReplacePendingFile(path, packed);
-        }
-        return canAppend;
-    };
-
-    bool canAppendRaw = !offset || !sendFn || retryPending(rawPath, *offset);
-    bool canAppend = retryPending(path, 0);
-    size_t dropped = 0;
-    // 内存队列：可校时则发送；否则落 raw 盘，避免只留内存
-    auto canResolveOffset = [&offset](const PendingEvent& e) {
-        return e.clockOffset.has_value() || offset.has_value();
-    };
-    auto spillRaw = [&](PendingEvent& e) {
-        if (!canAppendRaw) {
-            remain.push_back(std::move(e));
+        if (work->stopping) {
             return;
         }
-        const auto msg = MakeEventLog(e, 0);
-        const auto result = PackAndAppend(rawPath, msg);
-        if (result == AppendResult::Failed || result == AppendResult::InvalidTail) {
-            remain.push_back(std::move(e));
-            canAppendRaw = result != AppendResult::InvalidTail && canAppendRaw;
-        } else if (result == AppendResult::Full) {
-            ++dropped;
+
+        lock.unlock();
+        if (!flush) {
+            const scoped_lock queueLock(mtx);
+            const auto& dir = Config::Shared().cacheDir;
+            flush.emplace(Flush{
+                .raw = PendingFile(PendingRawPath(dir)),
+                .corrected = PendingFile(PendingPath(dir)),
+                .offset = clockOffset,
+                .local = std::move(queue),
+                .send = sendFn,
+            });
+            queue.clear();
+            queuedBytes = 0;
+        }
+        if (!sendNext(*flush, result)) {
+            flush.reset();
+        }
+        lock.lock();
+    }
+}
+
+void EventLogger::Private::sendBatch(const SendFn& send, Rtc__EventLog** events, size_t count) {
+    Rtc__EventLogs logs = RTC__EVENT_LOGS__INIT;
+    logs.n_events = count;
+    logs.events = events;
+    uint64_t batchId;
+    {
+        const scoped_lock lock(work->mtx);
+        batchId = ++work->batchId;
+    }
+    const SendCompletion complete = [weak = weak_ptr(work), batchId](SendResult result) {
+        if (auto work = weak.lock()) {
+            {
+                const scoped_lock lock(work->mtx);
+                if (work->stopping || work->batchId != batchId || work->result) {
+                    return;
+                }
+                work->result = result;
+            }
+            work->cv.notify_one();
         }
     };
-    array<Rtc__EventLog, kMaxBatchEvents> built{};
-    array<Rtc__EventLog*, kMaxBatchEvents> ptrs{};
-    while (!local.empty()) {
-        while (!local.empty() && !canResolveOffset(local.front())) {
-            spillRaw(local.front());
-            local.pop_front();
+    if (!send(logs, complete)) {
+        complete(SendResult::Failed);
+    }
+}
+
+bool EventLogger::Private::sendNext(Flush& flush, optional<SendResult> result) {
+    using Phase = Flush::Phase;
+    if (result && *result != SendResult::Success) {
+        if (flush.phase == Phase::Raw) {
+            flush.canAppendRaw = flush.raw.finish();
         }
-        if (local.empty()) {
-            break;
+        if (flush.phase != Phase::Memory) {
+            flush.canAppendCorrected = flush.corrected.finish();
         }
-        size_t n = 0;
-        for (auto it = local.begin(); n < kMaxBatchEvents && it != local.end(); ++it) {
-            if (!canResolveOffset(*it)) {
-                break;
-            }
-            if (n + 1 == kMaxBatchEvents) {
-                const auto nxt = std::next(it);
-                if (nxt != local.end() && canResolveOffset(*nxt) && SameMessage(it->msgId, nxt->msgId)) {
-                    break;
+        preserve(flush, flush.local);
+        return false;
+    }
+    if (flush.sendingFile) {
+        flush.sendingFile->acknowledged = flush.sendingFile->next;
+        flush.sendingFile = nullptr;
+    }
+    while (flush.sendingCount > 0) {
+        flush.local.pop_front();
+        --flush.sendingCount;
+    }
+
+    while (flush.phase != Phase::Memory) {
+        const bool raw = flush.phase == Phase::Raw;
+        auto& file = raw ? flush.raw : flush.corrected;
+        file.load();
+        if (flush.send && (!raw || flush.offset) && !file.data.readFailed) {
+            auto& records = file.data.records;
+            array<Rtc__EventLog*, kMaxBatchEvents> batch{};
+            size_t count = 0;
+            while (file.next < records.size() && count < kMaxBatchEvents) {
+                const auto& bytes = records[file.next];
+                auto* event = rtc__event_log__unpack(nullptr, bytes.size(), bytes.data());
+                if (!event) {
+                    ++file.next;
+                    continue;
                 }
-            }
-            ++n;
-        }
-        size_t j = 0;
-        for (auto it = local.begin(); j < n; ++it, ++j) {
-            built[j] = MakeEventLog(*it, offset.value_or(0));
-            ptrs[j] = &built[j];
-        }
-        const bool ok = trySend(ptrs.data(), n);
-        for (j = 0; j < n; ++j) {
-            // 发送/落盘完成后再移除，保证序列化期间字符串指针有效
-            if (!ok) {
-                const auto result = canAppend ? PackAndAppend(path, built[j]) : AppendResult::Failed;
-                if (result == AppendResult::Failed || result == AppendResult::InvalidTail) {
-                    remain.push_back(std::move(local.front()));
-                    canAppend = result != AppendResult::InvalidTail && canAppend;
-                } else if (result == AppendResult::Full) {
-                    ++dropped;
+                if (count + 1 == kMaxBatchEvents && file.next + 1 < records.size()) {
+                    const auto& next = records[file.next + 1];
+                    auto* peek = rtc__event_log__unpack(nullptr, next.size(), next.data());
+                    const bool paired = peek && SameMessage(event->msg_id, peek->msg_id);
+                    if (peek) {
+                        rtc__event_log__free_unpacked(peek, nullptr);
+                    }
+                    if (paired) {
+                        rtc__event_log__free_unpacked(event, nullptr);
+                        break;
+                    }
                 }
+                event->event_time += raw ? *flush.offset : 0;
+                batch[count++] = event;
+                ++file.next;
             }
-            local.pop_front();
+            if (count > 0) {
+                flush.sendingFile = &file;
+                sendBatch(flush.send, batch.data(), count);
+                for (size_t i = 0; i < count; ++i) {
+                    rtc__event_log__free_unpacked(batch[i], nullptr);
+                }
+                return true;
+            }
+            file.acknowledged = file.next;
+        }
+        if (raw) {
+            flush.canAppendRaw = file.finish();
+            flush.phase = Phase::Corrected;
+        } else {
+            flush.canAppendCorrected = file.finish();
+            flush.phase = Phase::Memory;
         }
     }
 
-    if (dropped != 0) {
-        ERROR("event pending limit reached, dropped %zu events", dropped);
+    // 先处理队首未校时条目，保持已校时条目的原有顺序。
+    deque<PendingEvent> unclocked;
+    while (!flush.local.empty() && !flush.local.front().clockOffset && !flush.offset) {
+        unclocked.push_back(std::move(flush.local.front()));
+        flush.local.pop_front();
     }
+    preserve(flush, unclocked);
+    if (flush.local.empty()) {
+        return false;
+    }
+    if (!flush.send) {
+        preserve(flush, flush.local);
+        return false;
+    }
+
+    array<Rtc__EventLog, kMaxBatchEvents> built{};
+    array<Rtc__EventLog*, kMaxBatchEvents> batch{};
+    size_t count = 0;
+    for (auto it = flush.local.begin(); count < kMaxBatchEvents && it != flush.local.end() && (it->clockOffset || flush.offset); ++it) {
+        const auto next = std::next(it);
+        if (count + 1 == kMaxBatchEvents && next != flush.local.end()
+            && (next->clockOffset || flush.offset) && SameMessage(it->msgId, next->msgId)) {
+            break;
+        }
+        built[count] = MakeEventLog(*it, flush.offset.value_or(0));
+        batch[count] = &built[count];
+        ++count;
+    }
+    flush.sendingCount = count;
+    sendBatch(flush.send, batch.data(), count);
+    return true;
+}
+
+void EventLogger::Private::preserve(Flush& flush, deque<PendingEvent>& events) {
+    size_t dropped = 0;
+    deque<PendingEvent> remain;
+    for (auto& event : events) {
+        if (!event.clockOffset) {
+            event.clockOffset = flush.offset;
+        }
+        const bool corrected = event.clockOffset.has_value();
+        auto& file = corrected ? flush.corrected : flush.raw;
+        auto& canAppend = corrected ? flush.canAppendCorrected : flush.canAppendRaw;
+        const auto msg = MakeEventLog(event, 0);
+        const auto result = canAppend ? PackAndAppend(file.path, msg) : AppendResult::Failed;
+        if (result == AppendResult::Full) {
+            ++dropped;
+        } else if (result != AppendResult::Written) {
+            canAppend = canAppend && result != AppendResult::InvalidTail;
+            remain.push_back(std::move(event));
+        }
+    }
+    events.clear();
     if (!remain.empty()) {
-        const scoped_lock lock(d->mtx);
-        while (!remain.empty() && d->queue.size() < kMaxQueuedEvents) {
+        const scoped_lock lock(mtx);
+        while (!remain.empty() && queue.size() < kMaxQueuedEvents) {
             const auto bytes = remain.back().bytes();
-            if (d->queuedBytes + bytes > kMaxPendingBytes) {
+            if (queuedBytes + bytes > kMaxPendingBytes) {
                 break;
             }
-            d->queuedBytes += bytes;
-            d->queue.push_front(std::move(remain.back()));
+            queuedBytes += bytes;
+            queue.push_front(std::move(remain.back()));
             remain.pop_back();
         }
+        dropped += remain.size();
+    }
+    if (dropped != 0) {
+        ERROR("event pending limit reached, dropped %zu events", dropped);
     }
 }
 

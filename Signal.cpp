@@ -561,6 +561,7 @@ public:
             std::lock_guard lock(race_mtx);
             session_open = false;
         }
+        failPendingEventLogRequests();
         // 用户取消不结算 END；已成功 END 则去重跳过。
         if (!user_closed.load()) {
             reportSigConnEnd(leg == Leg::Quic, kSigErrSignalFailed);
@@ -602,6 +603,7 @@ public:
             std::lock_guard lock(race_mtx);
             session_open = false;
         }
+        failPendingEventLogRequests();
         // 已成功 END 则去重跳过。
         reportSigConnEnd(false, kSigErrSignalFailed);
         // Connect/resolve (EHOSTDOWN) and other transport errors: reconnect, no onError.
@@ -635,6 +637,7 @@ public:
             std::lock_guard lock(race_mtx);
             session_open = false;
         }
+        failPendingEventLogRequests();
         reportSigConnEnd(true, kSigErrSignalFailed);
         scheduleReconnect(Config::Shared().signal.reconnectInterval);
     }
@@ -667,7 +670,7 @@ public:
     }
 
     void closeAllTransports(bool join) {
-        // 关传输前冲刷挂起 REQ，争取 EventLogs 仍能发出
+        // 收尾事件由 EventLogger 异步发送或留存。
         pending_resp.flushAll();
         cancelMixedRace(join);
         if (join) {
@@ -677,9 +680,12 @@ public:
             websocket.closeAsync();
             quic.closeAsync();
         }
-        std::lock_guard lock(race_mtx);
-        session_open = false;
-        has_alt = false;
+        {
+            const std::lock_guard lock(race_mtx);
+            session_open = false;
+            has_alt = false;
+        }
+        failPendingEventLogRequests();
     }
 
     void closeSocketAfterDisconnect() {
@@ -1062,6 +1068,33 @@ public:
     mutex pending_mtx;
     vector<string> pending_reqs;
 
+    mutex event_log_response_mtx;
+    unordered_map<uint32_t, EventLogger::SendCompletion> event_log_responses;
+
+    void completeEventLogRequest(uint32_t reqId, EventLogger::SendResult result) {
+        EventLogger::SendCompletion completion;
+        {
+            const lock_guard lock(event_log_response_mtx);
+            auto pending = event_log_responses.extract(reqId);
+            if (pending.empty()) {
+                return;
+            }
+            completion = std::move(pending.mapped());
+        }
+        completion(result);
+    }
+
+    void failPendingEventLogRequests() {
+        decltype(event_log_responses) pending;
+        {
+            const lock_guard lock(event_log_response_mtx);
+            pending.swap(event_log_responses);
+        }
+        for (auto& entry : pending) {
+            entry.second(EventLogger::SendResult::Failed);
+        }
+    }
+
     Signal::SendRequestFn send_request_fn;
     bff::WebSocket websocket;
     bff::QuicSocket quic;
@@ -1149,7 +1182,7 @@ public:
 
     // 仅依赖 Private 保活对象，不经裸指针 owner（避免与 Signal 析构竞态）
     bool sendRequest(Rtc__SignalRequest& req, bool important = false);
-    bool sendEventLogs(const Rtc__EventLogs& events, int channel = 0);
+    bool sendEventLogs(const Rtc__EventLogs& events, int channel, EventLogger::SendCompletion completion);
 };
 
 bool Signal::Private::sendRequest(Rtc__SignalRequest& req, bool important) {
@@ -1199,15 +1232,28 @@ bool Signal::Private::sendRequest(Rtc__SignalRequest& req, bool important) {
     return ok;
 }
 
-bool Signal::Private::sendEventLogs(const Rtc__EventLogs& events, int channel) {
+bool Signal::Private::sendEventLogs(const Rtc__EventLogs& events, int channel, EventLogger::SendCompletion completion) {
     if (events.n_events == 0) {
         return false;
     }
     Rtc__SignalRequest req = RTC__SIGNAL_REQUEST__INIT;
+    req.id = nextMsgId();
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_EVENT_LOG;
     req.event_log = const_cast<Rtc__EventLogs*>(&events);
-    return sendRequest(req);
+    {
+        const scoped_lock lock(race_mtx, event_log_response_mtx);
+        if (!(session_open || send_request_fn)
+            || !event_log_responses.try_emplace(req.id, std::move(completion)).second) {
+            return false;
+        }
+    }
+    if (sendRequest(req)) {
+        return true;
+    }
+    const lock_guard lock(event_log_response_mtx);
+    event_log_responses.erase(req.id);
+    return false;
 }
 
 Signal::Signal() : d(std::make_shared<Private>(this)) {
@@ -1217,23 +1263,13 @@ Signal::Signal() : d(std::make_shared<Private>(this)) {
     });
     // EventLogs 发送只保活 Private，不碰 Signal* owner
     weak_ptr weak = d;
-    EventLogger::shared().setSendFn([weak](const Rtc__EventLogs& logs) {
-        auto self = weak.lock();
-        if (!self) {
-            return false;
+    EventLogger::shared().setSendFn([weak](const Rtc__EventLogs& logs, EventLogger::SendCompletion completion) {
+        if (auto self = weak.lock()) {
+            return self->sendEventLogs(logs, 0, std::move(completion));
         }
-        return self->sendEventLogs(logs);
+        return false;
     });
-    // 超时入队后的 flush 不得在 PendingRespEvents 定时线程执行，避免析构 join 自线程
-    d->pending_resp.setDeliverFn([weak] {
-        thread([weak] {
-            auto self = weak.lock();
-            if (!self) {
-                return;
-            }
-            EventLogger::shared().flush();
-        }).detach();
-    });
+    d->pending_resp.setDeliverFn([] { EventLogger::shared().flush(); });
 }
 
 Signal::~Signal() {
@@ -1241,6 +1277,7 @@ Signal::~Signal() {
     d->reconnect_gen.fetch_add(1, memory_order::relaxed);
     d->stopKeepalive();
     d->cancelMixedDelayOnly();
+    d->failPendingEventLogRequests();
     d->owner = nullptr;
 }
 
@@ -1733,13 +1770,6 @@ void Signal::report(const Rtc__StatsLog* stats, int64_t /*startTimeSinceEpoch*/,
     sendRequest(req);
 }
 
-bool Signal::reportEvent(const Rtc__EventLogs* events, int channel) {
-    if (!events) {
-        return false;
-    }
-    return d->sendEventLogs(*events, channel);
-}
-
 void Signal::upload(const std::string& filename, span<const uint8_t> content, int channel) {
     Rtc__Upload upload = RTC__UPLOAD__INIT;
     upload.filename = const_cast<char*>(filename.c_str());
@@ -1966,6 +1996,10 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
                     signalResponse->response ? static_cast<int32_t>(signalResponse->response->code) : 0;
                 if (signalResponse->response) {
                     d->last_code = static_cast<int>(respCode);
+                }
+                if (signalResponse->id != 0) {
+                    using Result = EventLogger::SendResult;
+                    d->completeEventLogRequest(signalResponse->id, respCode == 200 ? Result::Success : Result::Failed);
                 }
                 emitRespEventIfAny(signalResponse->id, signalResponse->trace_id, /*joined=*/false, respCode);
             }
