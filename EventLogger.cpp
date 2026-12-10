@@ -418,9 +418,10 @@ void EventLogger::accepted() {
     log(RTC__EVENT_TYPE__EVENT_ACCEPTED);
 }
 
-void EventLogger::hangup(Rtc__HangupReason reason) {
+void EventLogger::hangup(Rtc__HangupReason reason, string extJson) {
     DBG("event hangup(reason=%d)", static_cast<int>(reason));
-    log(RTC__EVENT_TYPE__EVENT_HANGUP, RTC__CHANNEL__CHANNEL_SFU, static_cast<int64_t>(reason));
+    log(RTC__EVENT_TYPE__EVENT_HANGUP, RTC__CHANNEL__CHANNEL_SFU, static_cast<int64_t>(reason),
+        std::move(extJson));
 }
 
 void EventLogger::log(Rtc__EventType type, Rtc__Channel channel, optional<int64_t> extNum, string extJson,

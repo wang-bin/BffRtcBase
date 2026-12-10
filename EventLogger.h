@@ -70,7 +70,8 @@ public:
     void ringing();
     void accept();
     void accepted();
-    void hangup(Rtc__HangupReason reason);
+    // extJson：与 LEAVE_REQ 相同，选中连接最近一次统计的 EventLog JSON（可空）
+    void hangup(Rtc__HangupReason reason, std::string extJson = {});
 
 private:
     EventLogger();
