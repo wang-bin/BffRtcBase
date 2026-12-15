@@ -12,7 +12,7 @@
 
 namespace bff {
 
-// 通话事件上报：未校时先落 raw 盘，校时后加 offset 发送；RESPONSE 非 200 或信令关闭则落盘或回队，待后续 flush 补发。
+// 通话事件上报：发送失败只回内存；stop/persistPending 时落盘，下次 flush 再补发。
 class EventLogger {
 public:
     enum class SendResult : uint8_t { Success, Failed };
@@ -51,6 +51,8 @@ public:
     void setClockOffset(int64_t offsetMs);
     std::optional<int64_t> clockOffset();
     void flush();
+    // stop 收尾：在途批次结算后直接落盘，供后续 flush 补发。
+    void persistPending();
 
     // channel：SFU/Mesh 通道（0-SFU, 1-MESH）；extNum 无约定则不传；errCode 少用；
     // traceId：透传信令 response.trace_id（NOTIFY 等）；msgId：发送信令时对应 SignalRequest.id
@@ -63,7 +65,7 @@ public:
     // 同锁一次入队多条（REQ+RESP）；分包时尽量不拆同 msg_id 的一对
     void logMany(std::vector<LogItem> items, bool flushNow = true);
 
-    // 成对入队后调度 flush；无可用 clockOffset 的条目尝试写入 raw 积压。
+    // 成对入队后立即 flush（失败仍只回内存，不落盘）。
     void logAndFlush(std::vector<LogItem> items);
 
     void invite();

@@ -267,11 +267,12 @@ struct PendingFile {
 
 struct EventLogger::Private {
     mutex mtx;
+    enum class Request : uint8_t { None, Flush, Persist };
     struct Work {
         mutex mtx;
         condition_variable cv;
         bool stopping = false;
-        bool flushRequested = false;
+        Request request = Request::None;
         uint64_t batchId = 0;
         optional<SendResult> result;
     };
@@ -286,8 +287,6 @@ struct EventLogger::Private {
         optional<int64_t> offset;
         deque<PendingEvent> local;
         SendFn send;
-        bool canAppendRaw = false;
-        bool canAppendCorrected = false;
         PendingFile* sendingFile = nullptr;
         size_t sendingCount = 0;
         enum class Phase : uint8_t { Raw, Corrected, Memory };
@@ -295,9 +294,10 @@ struct EventLogger::Private {
     };
 
     void run();
-    bool sendNext(Flush& flush, optional<SendResult> result);
+    bool sendNext(Flush& flush, optional<SendResult> result, bool persistRequested);
     void sendBatch(const SendFn& send, Rtc__EventLog** events, size_t count);
-    void preserve(Flush& flush, deque<PendingEvent>& events);
+    void requeue(Flush& flush, deque<PendingEvent>& events);
+    void persistQueue();
     string roomId;
     string peerId;
     optional<int64_t> clockOffset; // 未设置前事件只入队不发送
@@ -495,9 +495,9 @@ void EventLogger::enqueue(vector<LogItem>&& items, FlushPolicy policy) {
             d->queuedBytes += bytes;
             d->queue.push_back(std::move(e));
         }
-        // 可发送（有 clockOffset）或可落 raw 盘时调度 flush。
+        // 已校时才调度发送；未校时只留内存，等 onClockOffset 后再 flush。
         shouldFlush = policy == FlushPolicy::Schedule
-            && (d->clockOffset.has_value() || anyItemClockOffset || !Config::Shared().cacheDir.empty());
+            && (d->clockOffset.has_value() || anyItemClockOffset);
     }
     if (policy == FlushPolicy::Immediate || shouldFlush) {
         flush();
@@ -507,7 +507,17 @@ void EventLogger::enqueue(vector<LogItem>&& items, FlushPolicy policy) {
 void EventLogger::flush() {
     {
         const scoped_lock lock(d->work->mtx);
-        d->work->flushRequested = true;
+        if (d->work->request == Private::Request::None) {
+            d->work->request = Private::Request::Flush;
+        }
+    }
+    d->work->cv.notify_one();
+}
+
+void EventLogger::persistPending() {
+    {
+        const scoped_lock lock(d->work->mtx);
+        d->work->request = Private::Request::Persist;
     }
     d->work->cv.notify_one();
 }
@@ -517,14 +527,16 @@ void EventLogger::Private::run() {
     unique_lock lock(work->mtx);
     for (;;) {
         optional<SendResult> result;
+        Request request;
         if (flush) {
             work->cv.wait(lock, [&] { return work->stopping || work->result.has_value(); });
             result = work->result;
             ++work->batchId;
             work->result.reset();
+            request = work->request;
         } else {
-            work->cv.wait(lock, [&] { return work->stopping || work->flushRequested; });
-            work->flushRequested = false;
+            work->cv.wait(lock, [&] { return work->stopping || work->request != Request::None; });
+            request = exchange(work->request, Request::None);
         }
         if (work->stopping) {
             return;
@@ -532,6 +544,11 @@ void EventLogger::Private::run() {
 
         lock.unlock();
         if (!flush) {
+            if (request == Request::Persist) {
+                persistQueue();
+                lock.lock();
+                continue;
+            }
             const scoped_lock queueLock(mtx);
             const auto& dir = Config::Shared().cacheDir;
             flush.emplace(Flush{
@@ -544,7 +561,7 @@ void EventLogger::Private::run() {
             queue.clear();
             queuedBytes = 0;
         }
-        if (!sendNext(*flush, result)) {
+        if (!sendNext(*flush, result, request == Request::Persist)) {
             flush.reset();
         }
         lock.lock();
@@ -577,25 +594,27 @@ void EventLogger::Private::sendBatch(const SendFn& send, Rtc__EventLog** events,
     }
 }
 
-bool EventLogger::Private::sendNext(Flush& flush, optional<SendResult> result) {
+bool EventLogger::Private::sendNext(Flush& flush, optional<SendResult> result, bool persistRequested) {
     using Phase = Flush::Phase;
-    if (result && *result != SendResult::Success) {
+    if (result == SendResult::Success) {
+        if (flush.sendingFile) {
+            flush.sendingFile->acknowledged = flush.sendingFile->next;
+            flush.sendingFile = nullptr;
+        }
+        while (flush.sendingCount > 0) {
+            flush.local.pop_front();
+            --flush.sendingCount;
+        }
+    }
+    if (persistRequested || result == SendResult::Failed) {
         if (flush.phase == Phase::Raw) {
-            flush.canAppendRaw = flush.raw.finish();
+            flush.raw.finish();
         }
         if (flush.phase != Phase::Memory) {
-            flush.canAppendCorrected = flush.corrected.finish();
+            flush.corrected.finish();
         }
-        preserve(flush, flush.local);
+        requeue(flush, flush.local);
         return false;
-    }
-    if (flush.sendingFile) {
-        flush.sendingFile->acknowledged = flush.sendingFile->next;
-        flush.sendingFile = nullptr;
-    }
-    while (flush.sendingCount > 0) {
-        flush.local.pop_front();
-        --flush.sendingCount;
     }
 
     while (flush.phase != Phase::Memory) {
@@ -639,27 +658,22 @@ bool EventLogger::Private::sendNext(Flush& flush, optional<SendResult> result) {
             }
             file.acknowledged = file.next;
         }
-        if (raw) {
-            flush.canAppendRaw = file.finish();
-            flush.phase = Phase::Corrected;
-        } else {
-            flush.canAppendCorrected = file.finish();
-            flush.phase = Phase::Memory;
-        }
+        file.finish();
+        flush.phase = raw ? Phase::Corrected : Phase::Memory;
     }
 
-    // 先处理队首未校时条目，保持已校时条目的原有顺序。
+    // 先处理队首未校时条目，保持已校时条目的原有顺序；平时不落盘。
     deque<PendingEvent> unclocked;
     while (!flush.local.empty() && !flush.local.front().clockOffset && !flush.offset) {
         unclocked.push_back(std::move(flush.local.front()));
         flush.local.pop_front();
     }
-    preserve(flush, unclocked);
+    requeue(flush, unclocked);
     if (flush.local.empty()) {
         return false;
     }
     if (!flush.send) {
-        preserve(flush, flush.local);
+        requeue(flush, flush.local);
         return false;
     }
 
@@ -681,46 +695,101 @@ bool EventLogger::Private::sendNext(Flush& flush, optional<SendResult> result) {
     return true;
 }
 
-void EventLogger::Private::preserve(Flush& flush, deque<PendingEvent>& events) {
+void EventLogger::Private::requeue(Flush& flush, deque<PendingEvent>& events) {
     size_t dropped = 0;
-    deque<PendingEvent> remain;
-    for (auto& event : events) {
-        if (!event.clockOffset) {
-            event.clockOffset = flush.offset;
+    if (!events.empty()) {
+        const scoped_lock lock(mtx);
+        while (!events.empty()) {
+            auto& event = events.back();
+            if (!event.clockOffset) {
+                event.clockOffset = flush.offset;
+            }
+            const auto bytes = event.bytes();
+            if (queue.size() >= kMaxQueuedEvents || queuedBytes + bytes > kMaxPendingBytes) {
+                ++dropped;
+                events.pop_back();
+                continue;
+            }
+            queuedBytes += bytes;
+            queue.push_front(std::move(event));
+            events.pop_back();
         }
-        const bool corrected = event.clockOffset.has_value();
-        auto& file = corrected ? flush.corrected : flush.raw;
-        auto& canAppend = corrected ? flush.canAppendCorrected : flush.canAppendRaw;
+    }
+    if (dropped != 0) {
+        ERROR("event queue limit reached, dropped %zu events", dropped);
+    }
+}
+
+void EventLogger::Private::persistQueue() {
+    const auto& dir = Config::Shared().cacheDir;
+    if (dir.empty()) {
+        return;
+    }
+    deque<PendingEvent> snapshot;
+    optional<int64_t> globalOffset;
+    {
+        const scoped_lock lock(mtx);
+        if (queue.empty()) {
+            return;
+        }
+        snapshot = std::move(queue);
+        queue.clear();
+        queuedBytes = 0;
+        globalOffset = clockOffset;
+    }
+    PendingFile raw(PendingRawPath(dir));
+    PendingFile corrected(PendingPath(dir));
+    optional<bool> canAppendRaw;
+    optional<bool> canAppendCorrected;
+    size_t written = 0;
+    size_t dropped = 0;
+    deque<PendingEvent> failed;
+    for (auto& event : snapshot) {
+        if (!event.clockOffset) {
+            event.clockOffset = globalOffset;
+        }
+        const bool hasOffset = event.clockOffset.has_value();
+        auto& file = hasOffset ? corrected : raw;
+        auto& canAppend = hasOffset ? canAppendCorrected : canAppendRaw;
+        // 先修复残缺尾部；修复或追加回滚失败后，本轮不再向该文件追加。
+        if (!canAppend.has_value()) {
+            canAppend = file.finish();
+        }
         const auto msg = MakeEventLog(event, 0);
-        const auto result = canAppend ? PackAndAppend(file.path, msg) : AppendResult::Failed;
+        const auto result = *canAppend ? PackAndAppend(file.path, msg) : AppendResult::Failed;
         if (result == AppendResult::Written) {
+            ++written;
             DBG("event persisted file=%s type=%s time=%lld channel=%u msg_id=%u trace_id=%lld err_code=%d",
-                corrected ? kPendingFileName : kPendingRawFileName, EventTypeName(msg.event_type),
+                hasOffset ? kPendingFileName : kPendingRawFileName, EventTypeName(msg.event_type),
                 static_cast<long long>(msg.event_time), static_cast<unsigned>(msg.channel), msg.msg_id,
                 static_cast<long long>(msg.trace_id), msg.err_code);
         } else if (result == AppendResult::Full) {
             ++dropped;
         } else {
-            canAppend = canAppend && result != AppendResult::InvalidTail;
-            remain.push_back(std::move(event));
+            if (result == AppendResult::InvalidTail) {
+                canAppend = false;
+            }
+            failed.push_back(std::move(event));
         }
     }
-    events.clear();
-    if (!remain.empty()) {
+    if (!failed.empty()) {
         const scoped_lock lock(mtx);
-        while (!remain.empty() && queue.size() < kMaxQueuedEvents) {
-            const auto bytes = remain.back().bytes();
+        while (!failed.empty() && queue.size() < kMaxQueuedEvents) {
+            const auto bytes = failed.back().bytes();
             if (queuedBytes + bytes > kMaxPendingBytes) {
                 break;
             }
             queuedBytes += bytes;
-            queue.push_front(std::move(remain.back()));
-            remain.pop_back();
+            queue.push_front(std::move(failed.back()));
+            failed.pop_back();
         }
-        dropped += remain.size();
+        dropped += failed.size();
+    }
+    if (written != 0) {
+        DBG("event persisted count=%zu", written);
     }
     if (dropped != 0) {
-        ERROR("event pending limit reached, dropped %zu events", dropped);
+        ERROR("event persist limit reached, dropped %zu events", dropped);
     }
 }
 
