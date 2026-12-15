@@ -79,8 +79,11 @@ private:
     EventLogger(const EventLogger&) = delete;
     EventLogger& operator=(const EventLogger&) = delete;
 
+    friend class PendingRespEvents;
+    static void traceLogItems(const std::vector<LogItem>& items);
+
     enum class FlushPolicy : uint8_t { Defer, Schedule, Immediate };
-    void enqueue(std::vector<LogItem> items, FlushPolicy policy);
+    void enqueue(std::vector<LogItem>&& items, FlushPolicy policy);
 
     struct Private;
     std::unique_ptr<Private> d;

@@ -200,6 +200,7 @@ void PendingRespEvents::timerMain() {
     vector<pair<uint32_t, Entry>> expired;
     for (;;) {
         expired.clear();
+        vector<EventLogger::LogItem> items;
         {
             unique_lock lock(mtx_);
             for (;;) {
@@ -228,15 +229,16 @@ void PendingRespEvents::timerMain() {
             if (expired.empty()) {
                 continue;
             }
-            vector<EventLogger::LogItem> items;
             items.reserve(expired.size());
             for (auto& [id, e] : expired) {
                 items.push_back(MakeLogItem(e.reqType, e.channel, e.extNum, std::move(e.extJson),
                                             e.eventTimeMs, 0, id, std::move(e.session)));
             }
             // 先入队再让响应或 flushAll 获得锁，确保 REQ 已进入上报队列。
-            EventLogger::shared().logMany(std::move(items), /*flushNow=*/false);
+            EventLogger::shared().enqueue(std::move(items), EventLogger::FlushPolicy::Defer);
         }
+        // 仅 payload 和会话被移入队列；日志所需字段留到解锁后读取。
+        EventLogger::traceLogItems(items);
         requestDeliver();
     }
 }

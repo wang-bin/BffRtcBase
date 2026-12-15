@@ -44,6 +44,11 @@ int64_t WallNowMs() {
         / 1ms;
 }
 
+const char* EventTypeName(Rtc__EventType type) noexcept {
+    const auto* value = protobuf_c_enum_descriptor_get_value(&rtc__event_type__descriptor, type);
+    return value ? value->name : "UNKNOWN";
+}
+
 struct PendingEvent {
     Rtc__EventType type = RTC__EVENT_TYPE__EVENT_UNKNOWN;
     int32_t errCode = 0;
@@ -338,13 +343,16 @@ void EventLogger::setIdentity(string roomId, string peerId) {
 }
 
 void EventLogger::setIdentity(string roomId, string peerId, optional<int64_t> cachedOffset) {
+    bool changed = false;
     {
         const scoped_lock lock(d->mtx);
+        // 身份变化，或首次用 cachedOffset 写入有效校时。
+        changed = roomId != d->roomId || peerId != d->peerId || (!d->clockOffset && cachedOffset);
         if (!d->clockOffset && cachedOffset) {
             d->clockOffset = cachedOffset;
         }
-        d->roomId = std::move(roomId);
-        d->peerId = std::move(peerId);
+        d->roomId = roomId;
+        d->peerId = peerId;
         for (auto& e : d->queue) {
             if (e.hasSessionSnapshot) {
                 continue;
@@ -359,6 +367,11 @@ void EventLogger::setIdentity(string roomId, string peerId, optional<int64_t> ca
             }
         }
         d->makeQueueRoom();
+    }
+    // 解锁后再打日志，避免 onLog 同步重入 setIdentity 死锁。
+    if (changed) {
+        DBG("event setIdentity(roomId=%s, peerId=%s, cachedOffset=%s)", roomId.c_str(), peerId.c_str(),
+            cachedOffset ? to_string(*cachedOffset).c_str() : "null");
     }
     flush();
 }
@@ -430,14 +443,22 @@ void EventLogger::log(Rtc__EventType type, Rtc__Channel channel, optional<int64_
 }
 
 void EventLogger::logMany(vector<LogItem> items, bool flushNow) {
+    traceLogItems(items);
     enqueue(std::move(items), flushNow ? FlushPolicy::Schedule : FlushPolicy::Defer);
 }
 
 void EventLogger::logAndFlush(vector<LogItem> items) {
+    traceLogItems(items);
     enqueue(std::move(items), FlushPolicy::Immediate);
 }
 
-void EventLogger::enqueue(vector<LogItem> items, FlushPolicy policy) {
+void EventLogger::traceLogItems(const vector<LogItem>& items) {
+    for (const auto& item : items) {
+        DBG("event log(%s, ms=%lld)", EventTypeName(item.type), static_cast<long long>(item.eventTimeMs));
+    }
+}
+
+void EventLogger::enqueue(vector<LogItem>&& items, FlushPolicy policy) {
     if (items.empty() && policy != FlushPolicy::Immediate) {
         return;
     }
@@ -672,9 +693,14 @@ void EventLogger::Private::preserve(Flush& flush, deque<PendingEvent>& events) {
         auto& canAppend = corrected ? flush.canAppendCorrected : flush.canAppendRaw;
         const auto msg = MakeEventLog(event, 0);
         const auto result = canAppend ? PackAndAppend(file.path, msg) : AppendResult::Failed;
-        if (result == AppendResult::Full) {
+        if (result == AppendResult::Written) {
+            DBG("event persisted file=%s type=%s time=%lld channel=%u msg_id=%u trace_id=%lld err_code=%d",
+                corrected ? kPendingFileName : kPendingRawFileName, EventTypeName(msg.event_type),
+                static_cast<long long>(msg.event_time), static_cast<unsigned>(msg.channel), msg.msg_id,
+                static_cast<long long>(msg.trace_id), msg.err_code);
+        } else if (result == AppendResult::Full) {
             ++dropped;
-        } else if (result != AppendResult::Written) {
+        } else {
             canAppend = canAppend && result != AppendResult::InvalidTail;
             remain.push_back(std::move(event));
         }
