@@ -1,5 +1,6 @@
 #include "Signal.hpp"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -185,16 +186,14 @@ static string resolveDescSdp(const Rtc__SessionDescription* desc) {
     return bff::Zstd::resolveSdp(plain, z);
 }
 
+enum class SdpLogKind : uint8_t { SendOffer, SendAnswer, RecvOffer, RecvAnswer, Count };
+
 static string signalRequestToString(const Rtc__SignalRequest& msg) {
     switch (msg.message_case) {
         case RTC__SIGNAL_REQUEST__MESSAGE__NOT_SET:
             return "Unset";
         case RTC__SIGNAL_REQUEST__MESSAGE_JOIN:
             return "Join: " + pbJson(msg.join ? &msg.join->base : nullptr);
-        case RTC__SIGNAL_REQUEST__MESSAGE_OFFER:
-            return "Offer: " + resolveDescSdp(msg.offer);
-        case RTC__SIGNAL_REQUEST__MESSAGE_ANSWER:
-            return "Answer: " + resolveDescSdp(msg.answer);
         case RTC__SIGNAL_REQUEST__MESSAGE_CANDIDATE:
             return string("Candidate: ") + (msg.candidate ? msg.candidate : "");
         case RTC__SIGNAL_REQUEST__MESSAGE_NEGOTIATE:
@@ -807,6 +806,10 @@ public:
         }
         suppress_reconnect.store(true, memory_order::relaxed);
         closeAllTransports(/*join=*/true);
+        {
+            const scoped_lock lock(sdp_log_mtx);
+            last_logged_sdp = {};
+        }
         suppress_reconnect.store(false, memory_order::relaxed);
         user_closed.store(false);
 
@@ -1138,6 +1141,20 @@ public:
     std::string client_ip;
     std::string token;
     std::string last_offer;
+    // 按信道、方向和 SDP 类型保存上次日志，独立于信令去重状态。
+    mutex sdp_log_mtx;
+    array<array<string, static_cast<size_t>(SdpLogKind::Count)>, 2> last_logged_sdp;
+
+    string sdpForLog(const string& sdp, uint32_t channel, SdpLogKind kind) {
+        if (channel >= last_logged_sdp.size() || sdp.empty())
+            return sdp;
+        const scoped_lock lock(sdp_log_mtx);
+        auto& previous = last_logged_sdp[channel][static_cast<size_t>(kind)];
+        if (previous == sdp)
+            return "[duplicate SDP, length=" + to_string(sdp.size()) + "]";
+        previous = sdp;
+        return sdp;
+    }
     std::vector<std::string> vcodecs;
     std::string state_string;
     std::string host;
@@ -1217,7 +1234,13 @@ bool Signal::Private::sendRequest(Rtc__SignalRequest& req, bool important) {
     }
 
     // 对齐 ObjC：非 ping 请求打印摘要；offer/answer 为未压缩 SDP
-    if (req.message_case != RTC__SIGNAL_REQUEST__MESSAGE_PING) {
+    if (req.message_case == RTC__SIGNAL_REQUEST__MESSAGE_OFFER) {
+        LOGD("<= (%u:%u): Offer: %s", req.id, req.channel,
+             sdpForLog(resolveDescSdp(req.offer), req.channel, SdpLogKind::SendOffer).c_str());
+    } else if (req.message_case == RTC__SIGNAL_REQUEST__MESSAGE_ANSWER) {
+        LOGD("<= (%u:%u): Answer: %s", req.id, req.channel,
+             sdpForLog(resolveDescSdp(req.answer), req.channel, SdpLogKind::SendAnswer).c_str());
+    } else if (req.message_case != RTC__SIGNAL_REQUEST__MESSAGE_PING) {
         LOGD("<= (%u:%u): %s", req.id, req.channel, signalRequestToString(req).c_str());
     }
 
@@ -1863,7 +1886,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
         case RTC__SIGNAL_RESPONSE__MESSAGE_OFFER: {
             const auto* desc = signalResponse->offer;
             const auto sdp = resolveDescSdp(desc);
-            LOGD("%s offer: %s", prefix.c_str(), sdp.c_str());
+            LOGD("%s offer: %s", prefix.c_str(), d->sdpForLog(sdp, signalResponse->channel, SdpLogKind::RecvOffer).c_str());
             // 收到响应即记录，不依赖 sdp 是否为空/重复；透传信令 response.trace_id，便于与服务端链路对齐
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_OFFER,
                                      eventChannel(static_cast<int>(signalResponse->channel)),
@@ -1886,7 +1909,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
         case RTC__SIGNAL_RESPONSE__MESSAGE_ANSWER: {
             const auto* desc = signalResponse->answer;
             const auto sdp = resolveDescSdp(desc);
-            LOGD("%s answer: %s", prefix.c_str(), sdp.c_str());
+            LOGD("%s answer: %s", prefix.c_str(), d->sdpForLog(sdp, signalResponse->channel, SdpLogKind::RecvAnswer).c_str());
             // 收到响应即记录，不依赖 listener/desc/sdp 是否有效
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_ANSWER,
                                      eventChannel(static_cast<int>(signalResponse->channel)),
