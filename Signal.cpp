@@ -1864,6 +1864,11 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             const auto* desc = signalResponse->offer;
             const auto sdp = resolveDescSdp(desc);
             LOGD("%s offer: %s", prefix.c_str(), sdp.c_str());
+            // 收到响应即记录，不依赖 sdp 是否为空/重复；透传信令 response.trace_id，便于与服务端链路对齐
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_OFFER,
+                                     eventChannel(static_cast<int>(signalResponse->channel)),
+                                     static_cast<int64_t>(sdp.size()), {}, 0, 0,
+                                     signalResponse->trace_id);
             if (sdp.empty()) {
                 ERROR("offer sdp empty after resolve");
                 break;
@@ -1871,11 +1876,6 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             if (sdp == d->last_offer) {
                 LOGW("offer sdp not changed, ignore");
             } else {
-                // 透传信令 response.trace_id，便于与服务端链路对齐
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_OFFER,
-                                         eventChannel(static_cast<int>(signalResponse->channel)),
-                                         static_cast<int64_t>(sdp.size()), {}, 0, 0,
-                                         signalResponse->trace_id);
                 if (listener) {
                     listener->onOffer(sdp);
                 }
@@ -1887,14 +1887,15 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             const auto* desc = signalResponse->answer;
             const auto sdp = resolveDescSdp(desc);
             LOGD("%s answer: %s", prefix.c_str(), sdp.c_str());
+            // 收到响应即记录，不依赖 listener/desc/sdp 是否有效
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_ANSWER,
+                                     eventChannel(static_cast<int>(signalResponse->channel)),
+                                     static_cast<int64_t>(sdp.size()), {}, 0, 0,
+                                     signalResponse->trace_id);
             if (!listener || !desc) {
                 break;
             }
             if (!sdp.empty()) {
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_ANSWER,
-                                         eventChannel(static_cast<int>(signalResponse->channel)),
-                                         static_cast<int64_t>(sdp.size()), {}, 0, 0,
-                                         signalResponse->trace_id);
                 listener->onAnswer(sdp);
             } else {
                 ERROR("answer sdp empty after resolve");
@@ -1956,11 +1957,12 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             break;
         case RTC__SIGNAL_RESPONSE__MESSAGE_ADDED_TRACK:
             LOGD("%s addedTrack: %s", prefix.c_str(), pbJson(signalResponse->added_track ? &signalResponse->added_track->base : nullptr).c_str());
+            // 收到响应即记录，payload 为空时按 0 计
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_ADDED_TRACK,
+                                      eventChannel(static_cast<int>(signalResponse->channel)),
+                                      signalResponse->added_track ? static_cast<int64_t>(signalResponse->added_track->n_tracks) : 0,
+                                      {}, 0, 0, signalResponse->trace_id);
             if (signalResponse->added_track) {
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_ADDED_TRACK,
-                                          eventChannel(static_cast<int>(signalResponse->channel)),
-                                          static_cast<int64_t>(signalResponse->added_track->n_tracks),
-                                          {}, 0, 0, signalResponse->trace_id);
                 if (listener) {
                     listener->onAddTrack(signalResponse->added_track);
                     for (size_t i = 0; i < signalResponse->added_track->n_tracks; ++i) {
@@ -1974,11 +1976,11 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             break;
         case RTC__SIGNAL_RESPONSE__MESSAGE_REMOVED_TRACK:
             LOGD("%s removedTrack: %s", prefix.c_str(), pbJson(signalResponse->removed_track ? &signalResponse->removed_track->base : nullptr).c_str());
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_REMOVED_TRACK,
+                                      eventChannel(static_cast<int>(signalResponse->channel)),
+                                      signalResponse->removed_track ? static_cast<int64_t>(signalResponse->removed_track->n_tracks) : 0,
+                                      {}, 0, 0, signalResponse->trace_id);
             if (signalResponse->removed_track) {
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_REMOVED_TRACK,
-                                          eventChannel(static_cast<int>(signalResponse->channel)),
-                                          static_cast<int64_t>(signalResponse->removed_track->n_tracks),
-                                          {}, 0, 0, signalResponse->trace_id);
                 if (listener) {
                     listener->onRemoveTracks(signalResponse->removed_track);
                 }
@@ -1986,11 +1988,11 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             break;
         case RTC__SIGNAL_RESPONSE__MESSAGE_LEFT:
             LOGD("%s left: %s", prefix.c_str(), pbJson(signalResponse->left ? &signalResponse->left->base : nullptr).c_str());
+            EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_LEFT,
+                                      eventChannel(static_cast<int>(signalResponse->channel)),
+                                      signalResponse->left ? static_cast<int64_t>(signalResponse->left->reason) : 0,
+                                      {}, 0, 0, signalResponse->trace_id);
             if (signalResponse->left) {
-                EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_LEFT,
-                                          eventChannel(static_cast<int>(signalResponse->channel)),
-                                          static_cast<int64_t>(signalResponse->left->reason),
-                                          {}, 0, 0, signalResponse->trace_id);
                 if (listener) {
                     listener->onLeaved(signalResponse->left);
                 }
