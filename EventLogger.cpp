@@ -275,6 +275,9 @@ struct EventLogger::Private {
         Request request = Request::None;
         uint64_t batchId = 0;
         optional<SendResult> result;
+        // 已开始的发送轮次；屏障登记目标轮次，该轮结束或落盘打断时结算
+        uint64_t startedRounds = 0;
+        vector<pair<uint64_t, FlushCallback>> barriers;
     };
     // 回调只接触 Work，晚回包不访问 EventLogger 或文件状态。
     shared_ptr<Work> work = make_shared<Work>();
@@ -291,6 +294,8 @@ struct EventLogger::Private {
         size_t sendingCount = 0;
         enum class Phase : uint8_t { Raw, Corrected, Memory };
         Phase phase = Phase::Raw;
+        uint64_t round = 0;
+        bool ok = true; // 本轮内存事件是否全部确认
     };
 
     void run();
@@ -298,6 +303,8 @@ struct EventLogger::Private {
     void sendBatch(const SendFn& send, Rtc__EventLog** events, size_t count);
     void requeue(Flush& flush, deque<PendingEvent>& events);
     void persistQueue();
+    // 结算目标轮次 <= upTo 的屏障；upTo 为空则全部结算。须在未持有 work->mtx 时调用。
+    void settleBarriers(optional<uint64_t> upTo, bool ok);
     string roomId;
     string peerId;
     optional<int64_t> clockOffset; // 未设置前事件只入队不发送
@@ -522,12 +529,49 @@ void EventLogger::persistPending() {
     d->work->cv.notify_one();
 }
 
+void EventLogger::flush(FlushCallback done) {
+    if (!done) {
+        flush();
+        return;
+    }
+    {
+        const scoped_lock lock(d->work->mtx);
+        // 工作线程在取队列前递增轮次，故目标轮必然包含此前已入队的事件
+        d->work->barriers.emplace_back(d->work->startedRounds + 1, std::move(done));
+        if (d->work->request == Private::Request::None) {
+            d->work->request = Private::Request::Flush;
+        }
+    }
+    d->work->cv.notify_one();
+}
+
+void EventLogger::Private::settleBarriers(optional<uint64_t> upTo, bool ok) {
+    vector<FlushCallback> done;
+    {
+        const scoped_lock lock(work->mtx);
+        auto& barriers = work->barriers;
+        for (auto it = barriers.begin(); it != barriers.end();) {
+            if (!upTo || it->first <= *upTo) {
+                done.push_back(std::move(it->second));
+                it = barriers.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+    // 解锁后回调，允许回调内再次入队或 flush
+    for (auto& fn : done) {
+        fn(ok);
+    }
+}
+
 void EventLogger::Private::run() {
     optional<Flush> flush;
     unique_lock lock(work->mtx);
     for (;;) {
         optional<SendResult> result;
         Request request;
+        uint64_t newRound = 0;
         if (flush) {
             work->cv.wait(lock, [&] { return work->stopping || work->result.has_value(); });
             result = work->result;
@@ -537,6 +581,9 @@ void EventLogger::Private::run() {
         } else {
             work->cv.wait(lock, [&] { return work->stopping || work->request != Request::None; });
             request = exchange(work->request, Request::None);
+            if (request == Request::Flush) {
+                newRound = ++work->startedRounds;
+            }
         }
         if (work->stopping) {
             return;
@@ -546,6 +593,8 @@ void EventLogger::Private::run() {
         if (!flush) {
             if (request == Request::Persist) {
                 persistQueue();
+                // 队列已落盘，等待中的屏障不会再有发送结果
+                settleBarriers(nullopt, false);
                 lock.lock();
                 continue;
             }
@@ -557,11 +606,13 @@ void EventLogger::Private::run() {
                 .offset = clockOffset,
                 .local = std::move(queue),
                 .send = sendFn,
+                .round = newRound,
             });
             queue.clear();
             queuedBytes = 0;
         }
         if (!sendNext(*flush, result, request == Request::Persist)) {
+            settleBarriers(flush->round, flush->ok);
             flush.reset();
         }
         lock.lock();
@@ -613,6 +664,8 @@ bool EventLogger::Private::sendNext(Flush& flush, optional<SendResult> result, b
         if (flush.phase != Phase::Memory) {
             flush.corrected.finish();
         }
+        // 已确认批次已出队；仍有内存事件则本轮未全部送达
+        flush.ok = flush.ok && flush.local.empty();
         requeue(flush, flush.local);
         return false;
     }
@@ -668,11 +721,15 @@ bool EventLogger::Private::sendNext(Flush& flush, optional<SendResult> result, b
         unclocked.push_back(std::move(flush.local.front()));
         flush.local.pop_front();
     }
+    if (!unclocked.empty()) {
+        flush.ok = false;
+    }
     requeue(flush, unclocked);
     if (flush.local.empty()) {
         return false;
     }
     if (!flush.send) {
+        flush.ok = false;
         requeue(flush, flush.local);
         return false;
     }

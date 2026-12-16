@@ -51,6 +51,10 @@ public:
     void setClockOffset(int64_t offsetMs);
     std::optional<int64_t> clockOffset();
     void flush();
+    // 屏障：调用前已入队的事件随下一轮发送结算后回调 done。本轮内存事件全部确认为 true；
+    // 发送失败、未校时留存、无发送通道或被 persistPending 打断为 false。done 在工作线程调用。
+    using FlushCallback = std::function<void(bool ok)>;
+    void flush(FlushCallback done);
     // stop 收尾：在途批次结算后直接落盘，供后续 flush 补发。
     void persistPending();
 

@@ -688,14 +688,17 @@ public:
         failPendingEventLogRequests();
     }
 
-    void closeSocketAfterDisconnect() {
+    // round 非空时仅关闭该轮；本轮已关闭（如超时）的屏障回调直接忽略
+    void closeSocketAfterDisconnect(optional<uint64_t> round = nullopt) {
         {
             const lock_guard lock(disconnect_mtx);
-            if (!disconnect_closing || disconnect_close_started) {
+            if (!disconnect_closing || disconnect_close_started || (round && *round != disconnect_round)) {
                 return;
             }
             disconnect_close_started = true;
             disconnect_leave_req_id = 0;
+            disconnect_waiting_events = false;
+            ++disconnect_round;
             disconnect_close_gen.fetch_add(1, memory_order::relaxed);
         }
         closeAllTransports(/*join=*/true);
@@ -733,14 +736,16 @@ public:
                 return;
             }
             uint32_t leaveReqId = 0;
+            bool waiting = false;
             {
                 const lock_guard lock(self->disconnect_mtx);
                 if (!self->disconnect_closing || self->disconnect_close_started) {
                     return;
                 }
                 leaveReqId = self->disconnect_leave_req_id;
+                waiting = self->disconnect_waiting_events;
             }
-            LOGW("disconnect close timeout, leave req %u", leaveReqId);
+            LOGW("disconnect close timeout, leave req %u, waiting events %d", leaveReqId, waiting ? 1 : 0);
             self->closeSocketAfterDisconnect();
         }).detach();
     }
@@ -751,15 +756,32 @@ public:
     }
 
     void maybeCloseAfterDisconnectResponse(uint32_t reqId) {
-        bool shouldClose = false;
+        uint64_t round = 0;
         {
             const lock_guard lock(disconnect_mtx);
-            shouldClose = disconnect_closing && !disconnect_close_started &&
-                disconnect_leave_req_id != 0 && disconnect_leave_req_id == reqId;
+            // 已在等待事件上报则不重复挂屏障；leave id 保留供超时日志
+            if (!disconnect_closing || disconnect_close_started || disconnect_waiting_events ||
+                disconnect_leave_req_id == 0 || disconnect_leave_req_id != reqId) {
+                return;
+            }
+            disconnect_waiting_events = true;
+            round = disconnect_round;
         }
-        if (shouldClose) {
-            closeSocketAfterDisconnect();
-        }
+        // LEAVE_REQ/RESP 已在 emitRespEventIfAny 入队：等其随 EventLogs 确认或失败后再关信令，
+        // 总时长仍由断开超时兜底。回调在 EventLogger 工作线程，关闭会 join 传输，故另起线程
+        weak_ptr weak = shared_from_this();
+        EventLogger::shared().flush([weak, round](bool ok) {
+            auto self = weak.lock();
+            if (!self) {
+                return;
+            }
+            if (ok) {
+                LOGD("disconnect leave events flushed");
+            } else {
+                LOGW("disconnect leave events flush failed");
+            }
+            thread([self, round] { self->closeSocketAfterDisconnect(round); }).detach();
+        });
     }
 
     bool sendOnPrimary(const std::string& payload, bool binary) {
@@ -1138,6 +1160,10 @@ public:
     bool disconnect_closing = false;
     bool disconnect_close_started = false;
     uint32_t disconnect_leave_req_id = 0;
+    // leave 响应后已挂 EventLogs 屏障，防止重复挂
+    bool disconnect_waiting_events = false;
+    // 每次关闭完成递增，屏障回调据此丢弃上一轮的过期结果
+    uint64_t disconnect_round = 0;
     vector<function<void()>> disconnect_completion_handlers;
     atomic<uint64_t> disconnect_close_gen{0};
 
@@ -1323,19 +1349,10 @@ void Signal::disconnect(function<void()> completionHandler, EventSessionSnapshot
         const lock_guard lock(d->pending_mtx);
         d->pending_reqs.clear();
     }
+    // sendLeave 在发送前登记 leave id，避免 RESPONSE 早于登记到达被忽略
     const uint32_t leaveReqId = sendLeave(std::move(eventSession));
     if (leaveReqId != 0) {
-        bool waitingForLeave = false;
-        {
-            const lock_guard lock(d->disconnect_mtx);
-            waitingForLeave = d->disconnect_closing && !d->disconnect_close_started;
-            if (waitingForLeave) {
-                d->disconnect_leave_req_id = leaveReqId;
-            }
-        }
-        if (waitingForLeave) {
-            d->scheduleDisconnectCloseTimeout();
-        }
+        d->scheduleDisconnectCloseTimeout();
     } else {
         d->closeSocketAfterDisconnect();
     }
@@ -2184,8 +2201,21 @@ uint32_t Signal::sendLeave(EventSessionSnapshot eventSession) {
     }
     d->pending_resp.track(req.id, RTC__EVENT_TYPE__EVENT_LEAVE_REQ, RTC__EVENT_TYPE__EVENT_LEAVE_RESP,
                           RTC__CHANNEL__CHANNEL_SFU, nullopt, {}, 0, std::move(eventSession));
+    {
+        // 关闭中先登记再发送，避免 RESPONSE 早于登记到达被忽略
+        const lock_guard lock(d->disconnect_mtx);
+        if (d->disconnect_closing && !d->disconnect_close_started) {
+            d->disconnect_leave_req_id = req.id;
+        }
+    }
     if (sendRequest(req)) {
         return req.id;
+    }
+    {
+        const lock_guard lock(d->disconnect_mtx);
+        if (d->disconnect_leave_req_id == req.id) {
+            d->disconnect_leave_req_id = 0;
+        }
     }
     return 0;
 }
