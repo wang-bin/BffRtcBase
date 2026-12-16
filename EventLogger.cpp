@@ -418,14 +418,14 @@ optional<int64_t> EventLogger::clockOffset() {
     return d->clockOffset;
 }
 
-void EventLogger::invite() {
+void EventLogger::invite(string extJson) {
     DBG("event invite()");
-    log(RTC__EVENT_TYPE__EVENT_INVITE);
+    log(RTC__EVENT_TYPE__EVENT_INVITE, RTC__CHANNEL__CHANNEL_SFU, nullopt, std::move(extJson));
 }
 
-void EventLogger::ringing() {
+void EventLogger::ringing(string extJson) {
     DBG("event ringing()");
-    log(RTC__EVENT_TYPE__EVENT_RINGING);
+    log(RTC__EVENT_TYPE__EVENT_RINGING, RTC__CHANNEL__CHANNEL_SFU, nullopt, std::move(extJson));
 }
 
 void EventLogger::accept() {

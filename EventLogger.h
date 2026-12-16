@@ -72,8 +72,9 @@ public:
     // 成对入队后立即 flush（失败仍只回内存，不落盘）。
     void logAndFlush(std::vector<LogItem> items);
 
-    void invite();
-    void ringing();
+    // extJson：与 EVENT_INIT 相同的 os/osver/appver/role（可空）
+    void invite(std::string extJson = {});
+    void ringing(std::string extJson = {});
     void accept();
     void accepted();
     // extJson：与 LEAVE_REQ 相同，选中连接最近一次统计的 EventLog JSON（可空）
