@@ -54,6 +54,10 @@ static int64_t channelExtNum(Rtc__Channel channel) {
     return channel == RTC__CHANNEL__CHANNEL_MESH ? 1 : 0;
 }
 
+static string fromExtJson(const char* from) {
+    return (from && from[0]) ? nlohmann::json{{"from", from}}.dump() : string{};
+}
+
 // Extract host part from a URL or "host:port" string.
 static std::string hostFromUrl(const std::string& url) {
     auto s = url;
@@ -1830,12 +1834,12 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
 
     bool resetReconn = true;
     SignalListener* listener = listenerForChannel(static_cast<int>(signalResponse->channel));
-    // 对齐 ObjC：trace_id => (id:channel): <type>: ...
+    // 对齐 ObjC：from trace_id => (id:channel): <type>: ...
     char prefixBuf[96];
     snprintf(prefixBuf, sizeof(prefixBuf), "%lld => (%u:%u):",
              static_cast<long long>(signalResponse->trace_id),
              signalResponse->id, signalResponse->channel);
-    const string prefix = prefixBuf;
+    const string prefix = string(signalResponse->from ? signalResponse->from : "") + " " + prefixBuf;
 
     switch (signalResponse->message_case) {
         case RTC__SIGNAL_RESPONSE__MESSAGE_JOINED: {
@@ -1859,7 +1863,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             // 对端/服务端推送的 Subscribe，与本端 SUBSCRIBE_RESP 分开
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_SUBSCRIBE,
                                       eventChannel(static_cast<int>(signalResponse->channel)),
-                                      nullopt, {}, 0, 0, signalResponse->trace_id);
+                                      nullopt, fromExtJson(signalResponse->from), 0, 0, signalResponse->trace_id);
             bool audio = false;
             bool video = false;
             if (signalResponse->subscribe) {
@@ -1890,7 +1894,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             // 收到响应即记录，不依赖 sdp 是否为空/重复；透传信令 response.trace_id，便于与服务端链路对齐
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_OFFER,
                                      eventChannel(static_cast<int>(signalResponse->channel)),
-                                     static_cast<int64_t>(sdp.size()), {}, 0, 0,
+                                     static_cast<int64_t>(sdp.size()), fromExtJson(signalResponse->from), 0, 0,
                                      signalResponse->trace_id);
             if (sdp.empty()) {
                 ERROR("offer sdp empty after resolve");
@@ -1913,7 +1917,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             // 收到响应即记录，不依赖 listener/desc/sdp 是否有效
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_ANSWER,
                                      eventChannel(static_cast<int>(signalResponse->channel)),
-                                     static_cast<int64_t>(sdp.size()), {}, 0, 0,
+                                     static_cast<int64_t>(sdp.size()), fromExtJson(signalResponse->from), 0, 0,
                                      signalResponse->trace_id);
             if (!listener || !desc) {
                 break;
@@ -1984,7 +1988,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_ADDED_TRACK,
                                       eventChannel(static_cast<int>(signalResponse->channel)),
                                       signalResponse->added_track ? static_cast<int64_t>(signalResponse->added_track->n_tracks) : 0,
-                                      {}, 0, 0, signalResponse->trace_id);
+                                      fromExtJson(signalResponse->from), 0, 0, signalResponse->trace_id);
             if (signalResponse->added_track) {
                 if (listener) {
                     listener->onAddTrack(signalResponse->added_track);
@@ -2002,7 +2006,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_REMOVED_TRACK,
                                       eventChannel(static_cast<int>(signalResponse->channel)),
                                       signalResponse->removed_track ? static_cast<int64_t>(signalResponse->removed_track->n_tracks) : 0,
-                                      {}, 0, 0, signalResponse->trace_id);
+                                      fromExtJson(signalResponse->from), 0, 0, signalResponse->trace_id);
             if (signalResponse->removed_track) {
                 if (listener) {
                     listener->onRemoveTracks(signalResponse->removed_track);
@@ -2014,7 +2018,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_LEFT,
                                       eventChannel(static_cast<int>(signalResponse->channel)),
                                       signalResponse->left ? static_cast<int64_t>(signalResponse->left->reason) : 0,
-                                      {}, 0, 0, signalResponse->trace_id);
+                                      fromExtJson(signalResponse->from), 0, 0, signalResponse->trace_id);
             if (signalResponse->left) {
                 if (listener) {
                     listener->onLeaved(signalResponse->left);
@@ -2082,7 +2086,7 @@ void Signal::handleReceiveSignalResponse(const Rtc__SignalResponse* signalRespon
             // 对端推送的协商通知，与本端请求的 NEGOTIATE_RESP 分开
             EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_REMOTE_NEGOTIATE,
                                       eventChannel(static_cast<int>(signalResponse->channel)),
-                                      signalResponse->negotiate ? 1 : 0, {}, 0, 0,
+                                      signalResponse->negotiate ? 1 : 0, fromExtJson(signalResponse->from), 0, 0,
                                       signalResponse->trace_id);
             if (listener) {
                 listener->onNegotiation(signalResponse->negotiate != 0);
