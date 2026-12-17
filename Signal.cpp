@@ -813,10 +813,10 @@ public:
         suppress_reconnect.store(false, memory_order::relaxed);
         user_closed.store(false);
 
-        // ext_num：第几次连接（含首次）；ext_json: {"biz_ip": 信令连接 URL 的 host}；与 ObjC/Java 对齐，不在 scheduleReconnect 里重复报
+        // ext_num：第几次连接（含首次）；ext_json: {"bizIp": 信令连接 URL 的 host}；与 ObjC/Java 对齐，不在 scheduleReconnect 里重复报
         sig_conn_end_reported.store(false, memory_order::relaxed);
         const auto bizIp = hostFromUrl(url);
-        const string startExt = bizIp.empty() ? string{} : nlohmann::json{{"biz_ip", bizIp}}.dump();
+        const string startExt = bizIp.empty() ? string{} : nlohmann::json{{"bizIp", bizIp}}.dump();
         EventLogger::shared().log(RTC__EVENT_TYPE__EVENT_SIG_CONN_START, RTC__CHANNEL__CHANNEL_SFU,
                                   reconnect_count.load(memory_order::relaxed) + 1, startExt);
 
