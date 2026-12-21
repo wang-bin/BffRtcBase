@@ -57,6 +57,7 @@ public:
     virtual void join() = 0;
     virtual void srtpKey(const std::string& key, Rtc__SrtpProfile profile) = 0;
     virtual void recreate() = 0;
+    virtual void setRecreating(bool recreating) = 0;
     virtual void offer(const std::string& sdp) = 0;
     virtual void answer(const std::string& sdp) = 0;
     virtual void negotiation(bool negotiation) = 0;

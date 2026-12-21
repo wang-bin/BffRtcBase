@@ -1047,7 +1047,28 @@ public:
         float longitude = 0.f;
     };
     std::optional<Location> location;
-    bool recreating = false;
+    // 按通道位记录下次 join 是否携带 recreating=true，避免 Mesh/SFU 互相消费标记
+    std::atomic<uint32_t> recreating_mask{0};
+
+    static constexpr uint32_t channelBit(int channel) noexcept {
+        return (channel >= 0 && channel < 32) ? (1u << channel) : 0u;
+    }
+
+    void setRecreatingChannel(int channel, bool flag) noexcept {
+        const uint32_t bit = channelBit(channel);
+        if (bit == 0) {
+            return;
+        }
+        if (flag) {
+            recreating_mask.fetch_or(bit, memory_order::relaxed);
+        } else {
+            recreating_mask.fetch_and(~bit, memory_order::relaxed);
+        }
+    }
+
+    bool isRecreatingChannel(int channel) const noexcept {
+        return (recreating_mask.load(memory_order::relaxed) & channelBit(channel)) != 0;
+    }
     bool subscribing = false;
     std::atomic<bool> join_all_requested{false};
     mutex disconnect_mtx;
@@ -1150,10 +1171,10 @@ bool Signal::Private::sendRequest(Rtc__SignalRequest& req, bool important) {
     }
 
     // Match ObjC: recreating stays set if Join/Recreate failed to send, so a later join still carries it.
-    if (ok && recreating &&
+    if (ok &&
         (req.message_case == RTC__SIGNAL_REQUEST__MESSAGE_JOIN ||
          req.message_case == RTC__SIGNAL_REQUEST__MESSAGE_RECREATE)) {
-        recreating = false;
+        setRecreatingChannel(static_cast<int>(req.channel), false);
     }
     return ok;
 }
@@ -1451,7 +1472,7 @@ bool Signal::joinAllChannelsIfNeeded() {
 }
 
 void Signal::sendJoin(int channel) {
-    Private::ReqOptions join(*d, d->recreating);
+    Private::ReqOptions join(*d, d->isRecreatingChannel(channel));
     Rtc__SignalRequest req = RTC__SIGNAL_REQUEST__INIT;
     req.channel = static_cast<uint32_t>(channel);
     req.message_case = RTC__SIGNAL_REQUEST__MESSAGE_JOIN;
@@ -1478,9 +1499,13 @@ void Signal::srtpKey(const std::string& key, Rtc__SrtpProfile profile, int chann
     sendRequest(req);
 }
 
+void Signal::setRecreating(bool recreating, int channel) {
+    d->setRecreatingChannel(channel, recreating);
+}
+
 void Signal::recreate(int channel) {
     Private::ReqOptions recreate(*d, /*recreatingFlag=*/true);
-    d->recreating = true;
+    d->setRecreatingChannel(channel, true);
 
     Rtc__SignalRequest req = RTC__SIGNAL_REQUEST__INIT;
     req.channel = static_cast<uint32_t>(channel);

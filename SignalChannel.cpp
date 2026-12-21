@@ -160,6 +160,7 @@ public:
         }
         signal_->recreate(channel_);
     }
+    void setRecreating(bool recreating) override { signal_->setRecreating(recreating, channel_); }
     void offer(const std::string& sdp) override { signal_->offer(sdp, channel_); }
     void answer(const std::string& sdp) override { signal_->answer(sdp, channel_); }
     void negotiation(bool negotiation) override { signal_->negotiation(negotiation, channel_); }

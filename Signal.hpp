@@ -80,6 +80,7 @@ public:
     bool joinAllChannelsIfNeeded();
     void srtpKey(const std::string& key, Rtc__SrtpProfile profile, int channel);
     void recreate(int channel);
+    void setRecreating(bool recreating, int channel);
     void offer(const std::string& sdp, int channel);
     void answer(const std::string& sdp, int channel);
     void negotiation(bool negotiation, int channel);
