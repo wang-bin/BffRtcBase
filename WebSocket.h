@@ -105,6 +105,8 @@ remote – Returns whether or not the closing of the connection was initiated by
 
     void setConnectTimeout(int ms);
 
+    // Signal 在持锁时启动 MIXED 后备，open 不得在调用线程内同步触发 onOpen、onError 或 onClose。
+    // 同步启动失败返回 false；上一轮残留发送项的完成回调仍可能同步执行。
     bool open(const std::string& url);
     bool open(const OpenOptions& options);
     void close();

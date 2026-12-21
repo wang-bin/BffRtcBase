@@ -315,7 +315,6 @@ public:
 
     void cancelMixedDelayOnly() {
         mixed_delay_gen.fetch_add(1, memory_order::relaxed);
-        mixed_delay_pending = false;
     }
 
     void notifyOnQuic(bool quic) {
@@ -356,15 +355,17 @@ public:
 
     void scheduleMixedTcpFallback() {
         const int delayMs = Config::Shared().signal.mixedDelay;
-        if (delayMs <= 0) {
-            startMixedTcpFallback();
-            return;
-        }
         uint64_t gen = 0;
         {
             std::lock_guard lock(race_mtx);
+            if (round_closed || user_closed.load() || session_open || tcp_attempted) {
+                return;
+            }
+            if (delayMs <= 0) {
+                startMixedTcpFallbackLocked();
+                return;
+            }
             cancelMixedDelayOnly();
-            mixed_delay_pending = true;
             gen = mixed_delay_gen.load(memory_order::relaxed);
         }
         std::weak_ptr<Private> weak = shared_from_this();
@@ -374,160 +375,99 @@ public:
             if (!self) {
                 return;
             }
-            {
-                std::lock_guard lock(self->race_mtx);
-                if (self->mixed_delay_gen.load(memory_order::relaxed) != gen) {
-                    return;
-                }
-                self->mixed_delay_pending = false;
+            std::lock_guard lock(self->race_mtx);
+            if (self->mixed_delay_gen.load(memory_order::relaxed) != gen) {
+                return;
             }
-            self->startMixedTcpFallback();
+            self->startMixedTcpFallbackLocked();
         }).detach();
     }
 
-    void startMixedTcpFallback() {
-        std::string url;
-        std::string sni;
-        int timeout = 0;
-        {
-            std::lock_guard lock(race_mtx);
-            if (round_closed || user_closed.load() || session_open || has_alt) {
-                return;
-            }
-            cancelMixedDelayOnly();
-            if (quic.readyState() == QuicSocket::State::Open) {
-                return;
-            }
-            if (pending_url.empty()) {
-                return;
-            }
-            url = pending_url;
-            sni = pending_sni;
-            timeout = Config::Shared().signal.connectTimeout;
+    // 须持 race_mtx。本轮 WebSocket 尚未使用，上一轮的发送队列已清空。
+    // open 不得同步触发连接回调，否则会在调用线程重入 race_mtx。
+    bool startMixedTcpFallbackLocked() {
+        if (round_closed || user_closed.load() || session_open || tcp_attempted
+            || quic.readyState() == QuicSocket::State::Open || pending_url.empty()) {
+            return false;
         }
+        cancelMixedDelayOnly();
+        tcp_attempted = true;
         LOGI("mixed: starting TCP fallback");
-        websocket.setConnectTimeout(timeout);
-        WebSocket::OpenOptions options{
-            .url = url,
-            .sni_host = sni,
-        };
-        if (!websocket.open(options)) {
-            return;
-        }
-        std::lock_guard lock(race_mtx);
-        if (round_closed || user_closed.load() || session_open) {
-            websocket.closeAsync();
-            return;
+        websocket.setConnectTimeout(Config::Shared().signal.connectTimeout);
+        if (!websocket.open(WebSocket::OpenOptions{
+                .url = pending_url,
+                .sni_host = pending_sni,
+            })) {
+            return false;
         }
         has_alt = true;
+        return true;
     }
 
-    // Returns true if the caller must not reconnect / fan out onError.
-    bool handleMixedTransportFailure(Leg leg, bool allowQuicFallback) {
-        bool start_tcp = false;
-        {
-            std::lock_guard lock(race_mtx);
-            if (round_closed || !isCandidate(leg)) {
-                return true;
-            }
-            if (!session_open && mixedMode() && leg == Leg::Quic) {
+    // 在同一临界区检查候选、回退或认领整轮失败；锁外才能通知 listener/关闭连接。
+    // true 表示已处理或回调已过期，调用方直接返回。
+    bool handleTransportFailure(Leg leg, bool allowQuicFallback, bool fatal) {
+        std::lock_guard lock(race_mtx);
+        if (round_closed || user_closed.load() || !isCandidate(leg) || !owner) {
+            return true;
+        }
+        if (!fatal && !session_open && mixedMode()) {
+            if (leg == Leg::Quic) {
                 cancelMixedDelayOnly();
-                if (has_alt) {
-                    // TCP already handshaking: promote even on local/clean Quic
-                    // close so scheduleReconnect → cancelMixedRace cannot kill it.
-                    if (leg == primary_leg) {
-                        primary_leg = Leg::Curl;
-                    }
+                // 已在竞速的 TCP 直接提升；否则仅允许本轮首次启动。
+                if (has_alt || (allowQuicFallback && startMixedTcpFallbackLocked())) {
+                    primary_leg = Leg::Curl;
                     has_alt = false;
                     return true;
                 }
-                if (allowQuicFallback) {
-                    start_tcp = true;
-                }
-            } else if (!session_open && mixedMode() && isAlt(leg)) {
+            } else if (isAlt(leg)) {
+                // QUIC 仍是主候选；即使底层已关闭，也应等待它自己的结束回调。
                 has_alt = false;
-                const auto st = quic.readyState();
-                if (st == QuicSocket::State::Connecting || st == QuicSocket::State::Open) {
-                    return true;
-                }
+                return true;
             }
         }
-        if (!start_tcp) {
-            return false;
-        }
-        startMixedTcpFallback();
-        std::lock_guard lock(race_mtx);
-        if (has_alt) {
-            primary_leg = Leg::Curl;
-            has_alt = false;
-            return true;
-        }
+        round_closed = true;
+        session_open = false;
+        cancelMixedDelayOnly();
         return false;
     }
 
     void onTransportOpen(Leg leg) {
-        bool became_open = false;
-        bool session_was_open = false;
-        bool primary_is_quic = false;
         optional<Leg> loser;
         {
-            std::lock_guard lock(race_mtx);
-            if (round_closed || user_closed.load() || !isCandidate(leg)) {
-                LOGW("ignore non-candidate open");
+            const lock_guard lock(race_mtx);
+            if (round_closed || user_closed.load() || session_open || !isCandidate(leg)) {
+                LOGW("ignore stale or duplicate open");
                 return;
             }
             // 同一临界区认领 END、切换主连接；锁外再关败者并上报。
-            if (!session_open && claimSigConnEnd()) {
-                session_open = true;
-                became_open = true;
-                loser = takeWinnerLocked(leg);
-                primary_is_quic = primary_leg == Leg::Quic;
+            if (!claimSigConnEnd()) {
+                return;
             }
-            session_was_open = session_open;
+            session_open = true;
+            loser = takeWinnerLocked(leg);
         }
-        if (!became_open) {
-            // 整轮尚未打开且 END 已失败结算：关掉迟到腿。主连接已 open 的重复回调不关。
-            if (!session_was_open) {
-                if (leg == Leg::Quic) {
-                    quic.closeAsync();
-                } else {
-                    websocket.closeAsync();
-                }
-            }
-            return;
-        }
+        const bool is_quic = leg == Leg::Quic;
         if (loser) {
-            LOGI("mixed: %s won",
-                 (*loser == Leg::Curl) ? ((leg == Leg::Quic) ? "Quic" : "TCP") : "TCP");
+            LOGI("mixed: %s won", is_quic ? "Quic" : "TCP");
             closeLoserAsync(*loser);
         }
         // 锁外上报：此时 primary_leg 已切到胜者，flush 不会误打未 Open 的 Quic。
-        emitSigConnEnd(leg == Leg::Quic, 0);
-        notifyOnQuic(primary_is_quic);
+        emitSigConnEnd(is_quic, 0);
+        notifyOnQuic(is_quic);
         last_code = 0;
         state_string = "open";
         startKeepalive();
     }
 
     void onTransportClose(Leg leg, int code, bool remote) {
-        {
-            std::lock_guard lock(race_mtx);
-            if (round_closed || !isCandidate(leg)) {
-                return;
-            }
+        const bool tokenError = isTokenCode(code);
+        if (handleTransportFailure(leg, remote, tokenError)) {
+            return;
         }
-        if (isTokenCode(code)) {
+        if (tokenError) {
             failFatal(leg, RtcError::Token);
             return;
-        }
-        // Local/clean Quic close must not start a *new* TCP fallback, but TCP
-        // already racing is promoted inside handleMixedTransportFailure.
-        if (handleMixedTransportFailure(leg, /*allowQuicFallback=*/remote && !user_closed.load())) {
-            return;
-        }
-        {
-            std::lock_guard lock(race_mtx);
-            session_open = false;
         }
         failPendingEventLogRequests();
         // 用户取消不结算 END；已成功 END 则去重跳过。
@@ -535,26 +475,20 @@ public:
             reportSigConnEnd(leg == Leg::Quic, kSigErrSignalFailed);
         }
         state_string = "closed";
-        // Match ObjC: any non-user close reconnects (not only remote/wasClean).
         scheduleReconnect(Config::Shared().signal.reconnectInterval);
     }
 
     void onCurlError(const WebSocket::Error& err) {
-        {
-            std::lock_guard lock(race_mtx);
-            if (round_closed || !isCandidate(Leg::Curl) || !owner) {
-                return;
-            }
+        const bool tokenError = isTokenCode(err.httpCode);
+        if (handleTransportFailure(Leg::Curl, true, tokenError || IsCurlSecError(err.curlCode))) {
+            return;
         }
-        if (isTokenCode(err.httpCode)) {
+        if (tokenError) {
             failFatal(Leg::Curl, RtcError::Token);
             return;
         }
         if (IsCurlSecError(err.curlCode)) {
             failFatal(Leg::Curl, RtcError::SSL);
-            return;
-        }
-        if (handleMixedTransportFailure(Leg::Curl, true)) {
             return;
         }
 #if defined(LIBCURL_VERSION_MAJOR)
@@ -567,10 +501,6 @@ public:
             failFatal(Leg::Curl, RtcError::SignalFailed);
             return;
         }
-        {
-            std::lock_guard lock(race_mtx);
-            session_open = false;
-        }
         failPendingEventLogRequests();
         // 已成功 END 则去重跳过。
         reportSigConnEnd(false, kSigErrSignalFailed);
@@ -579,13 +509,11 @@ public:
     }
 
     void onQuicError(const QuicSocket::Error& err) {
-        {
-            std::lock_guard lock(race_mtx);
-            if (round_closed || !isCandidate(Leg::Quic) || !owner) {
-                return;
-            }
+        const bool tokenError = err.kind == QuicSocket::ErrorKind::Http && isTokenCode(err.httpCode);
+        if (handleTransportFailure(Leg::Quic, true, tokenError || err.kind == QuicSocket::ErrorKind::Ssl)) {
+            return;
         }
-        if (err.kind == QuicSocket::ErrorKind::Http && isTokenCode(err.httpCode)) {
+        if (tokenError) {
             failFatal(Leg::Quic, RtcError::Token);
             return;
         }
@@ -593,17 +521,10 @@ public:
             failFatal(Leg::Quic, RtcError::SSL);
             return;
         }
-        if (handleMixedTransportFailure(Leg::Quic, true)) {
-            return;
-        }
         if (err.kind == QuicSocket::ErrorKind::Timeout ||
             err.kind == QuicSocket::ErrorKind::InvalidUrl) {
             failFatal(Leg::Quic, RtcError::SignalFailed);
             return;
-        }
-        {
-            std::lock_guard lock(race_mtx);
-            session_open = false;
         }
         failPendingEventLogRequests();
         reportSigConnEnd(true, kSigErrSignalFailed);
@@ -802,6 +723,7 @@ public:
             pending_sni = sni;
             session_open = false;
             has_alt = false;
+            tcp_attempted = false;
             round_closed = false;
             if (opt.implementation == SignalImplementation::Curl) {
                 primary_leg = Leg::Curl;
@@ -811,15 +733,10 @@ public:
         }
 
         if (opt.implementation == SignalImplementation::Curl) {
-            // stub/无回调的同步 false 需兜底 END；已同步 onError 上报的保留原 err。
-            if (!websocket.open(WebSocket::OpenOptions{
-                    .url = tokenUrl,
-                    .sni_host = sni,
-                })) {
-                reportSigConnEnd(false, kSigErrSignalFailed);
-                return false;
-            }
-            return true;
+            return websocket.open(WebSocket::OpenOptions{
+                .url = tokenUrl,
+                .sni_host = sni,
+            }) || handleOpenFailure(Leg::Curl);
         }
 
         QuicSocket::OpenOptions options{
@@ -827,28 +744,28 @@ public:
             .sni_host = sni,
         };
         if (!quic.open(options)) {
-            // 同步 onError 可能已 Mixed 换腿到 TCP；仅整轮确已终止时补报 END。
-            bool continue_round = false;
-            if (opt.implementation == SignalImplementation::Mixed) {
-                std::lock_guard lock(race_mtx);
-                if (has_alt) {
-                    continue_round = true;
-                } else if (primary_leg == Leg::Curl) {
-                    const auto st = websocket.readyState();
-                    continue_round = st == WebSocket::State::Connecting ||
-                                     st == WebSocket::State::Open;
-                }
-            }
-            if (!continue_round) {
-                reportSigConnEnd(true, kSigErrSignalFailed);
-                return false;
-            }
-            return true;
+            return handleOpenFailure(Leg::Quic);
         }
         if (opt.implementation == SignalImplementation::Mixed) {
             scheduleMixedTcpFallback();
         }
         return true;
+    }
+
+    // open 同步返回 false：已换到 TCP 则继续等它的回调，只有未被回调认领的失败才补报 END。
+    bool handleOpenFailure(Leg leg) {
+        {
+            const lock_guard lock(race_mtx);
+            if (round_closed || user_closed.load()) {
+                return false;
+            }
+            if (primary_leg != leg || session_open) {
+                return true;
+            }
+            round_closed = true;
+        }
+        reportSigConnEnd(leg == Leg::Quic, kSigErrSignalFailed);
+        return false;
     }
 
     void stopKeepalive() {
@@ -956,10 +873,6 @@ public:
     void failFatal(Leg failed_leg, RtcError err) {
         stopKeepalive();
         suppress_reconnect.store(true, memory_order::relaxed);
-        {
-            std::lock_guard lock(race_mtx);
-            session_open = false;
-        }
         reportSigConnEnd(failed_leg == Leg::Quic, eventErrFromRtc(err));
         closeAllTransports(/*join=*/false);
         if (owner) {
@@ -1089,6 +1002,7 @@ public:
     mutable std::mutex race_mtx;
     Leg primary_leg = Leg::Curl;
     bool has_alt = false;
+    bool tcp_attempted = false;
     bool round_closed = true;
     bool session_open = false;
     // 本轮 SIG_CONN_START 是否已对应上报过 SIG_CONN_END（成功或失败互斥一次）。
@@ -1099,7 +1013,6 @@ public:
     atomic<uint64_t> keepalive_gen{0};
     atomic<uint64_t> reconnect_gen{0};
     atomic<int64_t> last_recv_ms{-1};
-    bool mixed_delay_pending = false;
     std::string pending_url;
     std::string pending_sni;
     std::string client_ip;
