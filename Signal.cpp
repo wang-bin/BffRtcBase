@@ -406,12 +406,12 @@ public:
 
     // 在同一临界区检查候选、回退或认领整轮失败；锁外才能通知 listener/关闭连接。
     // true 表示已处理或回调已过期，调用方直接返回。
-    bool handleTransportFailure(Leg leg, bool allowQuicFallback, bool fatal) {
+    bool handleTransportFailure(Leg leg, bool allowQuicFallback, bool tokenError = false) {
         std::lock_guard lock(race_mtx);
         if (round_closed || user_closed.load() || !isCandidate(leg) || !owner) {
             return true;
         }
-        if (!fatal && !session_open && mixedMode()) {
+        if (!tokenError && !session_open && mixedMode()) {
             if (leg == Leg::Quic) {
                 cancelMixedDelayOnly();
                 // 已在竞速的 TCP 直接提升；否则仅允许本轮首次启动。
@@ -480,7 +480,7 @@ public:
 
     void onCurlError(const WebSocket::Error& err) {
         const bool tokenError = isTokenCode(err.httpCode);
-        if (handleTransportFailure(Leg::Curl, true, tokenError || IsCurlSecError(err.curlCode))) {
+        if (handleTransportFailure(Leg::Curl, true, tokenError)) {
             return;
         }
         if (tokenError) {
@@ -510,7 +510,7 @@ public:
 
     void onQuicError(const QuicSocket::Error& err) {
         const bool tokenError = err.kind == QuicSocket::ErrorKind::Http && isTokenCode(err.httpCode);
-        if (handleTransportFailure(Leg::Quic, true, tokenError || err.kind == QuicSocket::ErrorKind::Ssl)) {
+        if (handleTransportFailure(Leg::Quic, true, tokenError)) {
             return;
         }
         if (tokenError) {
