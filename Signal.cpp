@@ -318,29 +318,6 @@ public:
         mixed_delay_pending = false;
     }
 
-    // join=true only from the app thread (close() joins the worker / QUIC loop).
-    void cancelMixedRace(bool join) {
-        bool close_alt = false;
-        {
-            std::lock_guard lock(race_mtx);
-            cancelMixedDelayOnly();
-            if (has_alt) {
-                has_alt = false;
-                close_alt = true;
-            }
-        }
-        if (!close_alt) {
-            return;
-        }
-        if (join) {
-            websocket.close();
-        } else {
-            websocket.closeAsync();
-        }
-    }
-
-    bool isMixedRacing() const { return has_alt || mixed_delay_pending; }
-
     void notifyOnQuic(bool quic) {
         if (!owner) {
             return;
@@ -414,7 +391,7 @@ public:
         int timeout = 0;
         {
             std::lock_guard lock(race_mtx);
-            if (user_closed.load() || session_open || has_alt) {
+            if (round_closed || user_closed.load() || session_open || has_alt) {
                 return;
             }
             cancelMixedDelayOnly();
@@ -438,7 +415,7 @@ public:
             return;
         }
         std::lock_guard lock(race_mtx);
-        if (user_closed.load() || session_open) {
+        if (round_closed || user_closed.load() || session_open) {
             websocket.closeAsync();
             return;
         }
@@ -450,6 +427,9 @@ public:
         bool start_tcp = false;
         {
             std::lock_guard lock(race_mtx);
+            if (round_closed || !isCandidate(leg)) {
+                return true;
+            }
             if (!session_open && mixedMode() && leg == Leg::Quic) {
                 cancelMixedDelayOnly();
                 if (has_alt) {
@@ -486,39 +466,24 @@ public:
     }
 
     void onTransportOpen(Leg leg) {
-        bool discard_alt = false;
         bool became_open = false;
         bool session_was_open = false;
         bool primary_is_quic = false;
         optional<Leg> loser;
         {
             std::lock_guard lock(race_mtx);
-            if (!isCandidate(leg)) {
+            if (round_closed || user_closed.load() || !isCandidate(leg)) {
                 LOGW("ignore non-candidate open");
                 return;
             }
-            if (session_open && isAlt(leg)) {
-                has_alt = false;
-                discard_alt = true;
-            } else if (!session_open) {
-                const bool racing = isMixedRacing() || isAlt(leg);
-                // 同一临界区：认领 END、session_open、切 primary_leg；锁外再关败者/flush。
-                if (claimSigConnEnd()) {
-                    session_open = true;
-                    became_open = true;
-                    if (racing) {
-                        loser = takeWinnerLocked(leg);
-                    } else {
-                        cancelMixedDelayOnly();
-                    }
-                    primary_is_quic = primary_leg == Leg::Quic;
-                }
+            // 同一临界区认领 END、切换主连接；锁外再关败者并上报。
+            if (!session_open && claimSigConnEnd()) {
+                session_open = true;
+                became_open = true;
+                loser = takeWinnerLocked(leg);
+                primary_is_quic = primary_leg == Leg::Quic;
             }
             session_was_open = session_open;
-        }
-        if (discard_alt) {
-            websocket.closeAsync();
-            return;
         }
         if (!became_open) {
             // 整轮尚未打开且 END 已失败结算：关掉迟到腿。主连接已 open 的重复回调不关。
@@ -547,7 +512,7 @@ public:
     void onTransportClose(Leg leg, int code, bool remote) {
         {
             std::lock_guard lock(race_mtx);
-            if (!isCandidate(leg)) {
+            if (round_closed || !isCandidate(leg)) {
                 return;
             }
         }
@@ -577,7 +542,7 @@ public:
     void onCurlError(const WebSocket::Error& err) {
         {
             std::lock_guard lock(race_mtx);
-            if (!isCandidate(Leg::Curl) || !owner) {
+            if (round_closed || !isCandidate(Leg::Curl) || !owner) {
                 return;
             }
         }
@@ -616,7 +581,7 @@ public:
     void onQuicError(const QuicSocket::Error& err) {
         {
             std::lock_guard lock(race_mtx);
-            if (!isCandidate(Leg::Quic) || !owner) {
+            if (round_closed || !isCandidate(Leg::Quic) || !owner) {
                 return;
             }
         }
@@ -675,18 +640,19 @@ public:
     void closeAllTransports(bool join) {
         // 收尾事件由 EventLogger 异步发送或留存。
         pending_resp.flushAll();
-        cancelMixedRace(join);
+        {
+            const std::lock_guard lock(race_mtx);
+            round_closed = true;
+            session_open = false;
+            has_alt = false;
+            cancelMixedDelayOnly();
+        }
         if (join) {
             websocket.close();
             quic.close();
         } else {
             websocket.closeAsync();
             quic.closeAsync();
-        }
-        {
-            const std::lock_guard lock(race_mtx);
-            session_open = false;
-            has_alt = false;
         }
         failPendingEventLogRequests();
     }
@@ -836,6 +802,7 @@ public:
             pending_sni = sni;
             session_open = false;
             has_alt = false;
+            round_closed = false;
             if (opt.implementation == SignalImplementation::Curl) {
                 primary_leg = Leg::Curl;
             } else {
@@ -1122,6 +1089,7 @@ public:
     mutable std::mutex race_mtx;
     Leg primary_leg = Leg::Curl;
     bool has_alt = false;
+    bool round_closed = true;
     bool session_open = false;
     // 本轮 SIG_CONN_START 是否已对应上报过 SIG_CONN_END（成功或失败互斥一次）。
     atomic<bool> sig_conn_end_reported{false};
